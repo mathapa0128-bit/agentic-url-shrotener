@@ -55,9 +55,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
 
 - 2026-12-08: Reviewed Copilot's analytics code. Accepted: atomic UPDATE for click count, event-driven
   async recording with a bounded executor (drop-and-log), V2 migration, Boot 4 imports. Found: one
-  never().save verification in ShortUrlServiceTest that I'd missed earlier and was still vacuous (fixed to
+  never ().save verification in ShortUrlServiceTest that I'd missed earlier and was still vacuous (fixed to
   saveAndFlush); ShortUrlService.resolve read the clock twice (now once). Existing service tests needed
   the new constructor args after ShortUrlService gained the event publisher and ClickEventRepository.
-  Noted: ClickRecorder injects itself via @Lazy so recordClick runs through the transactional proxy
-  (self-invocation would bypass @Transactional). Smoke-tested against the running app: 3 redirects, then
+  Noted: ClickRecorder injects itself via @Lazy so recordClick runs through the transactional proxy (self-invocation
+  would bypass @Transactional). Smoke-tested against the running app: 3 redirects, then
   /stats showed totalClicks 3.
+
+- 2026-12-08: Had Copilot write ShortUrlEndToEndTest (create -> 3 redirects -> stats via Awaitility ->
+  delete -> 404, plus duplicate alias -> 409). Verified: no mocks, no Thread.sleep, Boot 4 import
+  package confirmed by Copilot via jar inspection. No changes needed.
