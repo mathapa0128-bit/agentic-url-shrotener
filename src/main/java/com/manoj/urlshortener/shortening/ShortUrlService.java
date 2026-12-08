@@ -1,5 +1,6 @@
 package com.manoj.urlshortener.shortening;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,15 +14,20 @@ public class ShortUrlService {
     private static final int MAX_CODE_GENERATION_ATTEMPTS = 5;
 
     private final ShortUrlRepository shortUrlRepository;
+    private final ClickEventRepository clickEventRepository;
     private final CodeGenerator codeGenerator;
     private final UrlValidator urlValidator;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
-    public ShortUrlService(ShortUrlRepository shortUrlRepository, CodeGenerator codeGenerator,
-                           UrlValidator urlValidator, Clock clock) {
+    public ShortUrlService(ShortUrlRepository shortUrlRepository, ClickEventRepository clickEventRepository,
+                           CodeGenerator codeGenerator, UrlValidator urlValidator, ApplicationEventPublisher eventPublisher,
+                           Clock clock) {
         this.shortUrlRepository = shortUrlRepository;
+        this.clickEventRepository = clickEventRepository;
         this.codeGenerator = codeGenerator;
         this.urlValidator = urlValidator;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -48,17 +54,27 @@ public class ShortUrlService {
     }
 
     @Transactional(readOnly = true)
-    public String resolve(String code) {
+    public String resolve(String code, String referrer) {
         ShortUrl shortUrl = findActive(code);
-        if (shortUrl.isExpiredAt(clock.instant())) {
+        Instant now = clock.instant();
+        if (shortUrl.isExpiredAt(now)) {
             throw new ShortUrlExpiredException("Short URL has expired: " + code);
         }
+        eventPublisher.publishEvent(new ClickRecordedEvent(code, now, referrer));
         return shortUrl.getOriginalUrl();
     }
 
     @Transactional
     public void delete(String code) {
         findActive(code).markDeleted();
+    }
+
+    @Transactional(readOnly = true)
+    public ShortUrlStatsResponse stats(String code) {
+        ShortUrl shortUrl = findActive(code);
+        Instant lastClickedAt = clickEventRepository.findLastClickedAt(shortUrl.getId()).orElse(null);
+        return new ShortUrlStatsResponse(shortUrl.getCode(), shortUrl.getOriginalUrl(), shortUrl.getClickCount(),
+            	lastClickedAt, shortUrl.getCreatedAt(), shortUrl.getExpiresAt());
     }
 
     private ShortUrl findActive(String code) {

@@ -5,8 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Clock;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -26,7 +29,13 @@ class ShortUrlServiceTest {
     private ShortUrlRepository shortUrlRepository;
 
     @Mock
+    private ClickEventRepository clickEventRepository;
+
+    @Mock
     private CodeGenerator codeGenerator;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private final UrlValidator urlValidator = new UrlValidator();
     private final Instant fixedNow = Instant.parse("2026-01-01T00:00:00Z");
@@ -36,7 +45,8 @@ class ShortUrlServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ShortUrlService(shortUrlRepository, codeGenerator, urlValidator, clock);
+        service = new ShortUrlService(shortUrlRepository, clickEventRepository, codeGenerator, urlValidator,
+        		eventPublisher, clock);
     }
 
     @Test
@@ -92,7 +102,7 @@ class ShortUrlServiceTest {
         assertThatThrownBy(() -> service.create("https://example.com", "my-alias", null))
                 .isInstanceOf(AliasAlreadyTakenException.class);
 
-        verify(shortUrlRepository, never()).save(any());
+        verify(shortUrlRepository, never()).saveAndFlush(any());
     }
 
     @ParameterizedTest
@@ -133,9 +143,24 @@ class ShortUrlServiceTest {
         ShortUrl shortUrl = new ShortUrl("abc1234", "https://example.com", fixedNow.minusSeconds(10), null);
         when(shortUrlRepository.findByCodeAndDeletedFalse("abc1234")).thenReturn(Optional.of(shortUrl));
 
-        String result = service.resolve("abc1234");
+        String result = service.resolve("abc1234", "https://referrer.example");
 
         assertThat(result).isEqualTo("https://example.com");
+    }
+
+    @Test
+    void resolvePublishesClickRecordedEventUsingClock() {
+        ShortUrl shortUrl = new ShortUrl("abc1234", "https://example.com", fixedNow.minusSeconds(10), null);
+        when(shortUrlRepository.findByCodeAndDeletedFalse("abc1234")).thenReturn(Optional.of(shortUrl));
+
+        service.resolve("abc1234", "https://referrer.example");
+
+        ArgumentCaptor<ClickRecordedEvent> captor = ArgumentCaptor.forClass(ClickRecordedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        ClickRecordedEvent event = captor.getValue();
+        assertThat(event.code()).isEqualTo("abc1234");
+        assertThat(event.clickedAt()).isEqualTo(fixedNow);
+        assertThat(event.referrer()).isEqualTo("https://referrer.example");
     }
 
     @Test
@@ -144,14 +169,18 @@ class ShortUrlServiceTest {
         ShortUrl shortUrl = new ShortUrl("abc1234", "https://example.com", fixedNow.minusSeconds(100), expiry);
         when(shortUrlRepository.findByCodeAndDeletedFalse("abc1234")).thenReturn(Optional.of(shortUrl));
 
-        assertThatThrownBy(() -> service.resolve("abc1234")).isInstanceOf(ShortUrlExpiredException.class);
+        assertThatThrownBy(() -> service.resolve("abc1234", null)).isInstanceOf(ShortUrlExpiredException.class);
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
     void resolveThrowsShortUrlNotFoundExceptionWhenMissingOrDeleted() {
         when(shortUrlRepository.findByCodeAndDeletedFalse("missing")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.resolve("missing")).isInstanceOf(ShortUrlNotFoundException.class);
+        assertThatThrownBy(() -> service.resolve("missing", null)).isInstanceOf(ShortUrlNotFoundException.class);
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -190,5 +219,61 @@ class ShortUrlServiceTest {
 
         assertThatThrownBy(() -> service.create("https://example.com", null, null))
                 .isInstanceOf(CodeGenerationException.class);
+    }
+
+    @Test
+    void statsReturnsTotalsAndLastClickedAt() {
+        ShortUrl shortUrl = new ShortUrl("abc1234", "https://example.com", fixedNow.minusSeconds(100), null);
+        setId(shortUrl, 42L);
+        setClickCount(shortUrl, 1L);
+        when(shortUrlRepository.findByCodeAndDeletedFalse("abc1234")).thenReturn(Optional.of(shortUrl));
+        when(clickEventRepository.findLastClickedAt(42L)).thenReturn(Optional.of(fixedNow));
+
+        ShortUrlStatsResponse stats = service.stats("abc1234");
+
+        assertThat(stats.code()).isEqualTo("abc1234");
+        assertThat(stats.originalUrl()).isEqualTo("https://example.com");
+        assertThat(stats.totalClicks()).isEqualTo(1L);
+        assertThat(stats.lastClickedAt()).isEqualTo(fixedNow);
+        assertThat(stats.createdAt()).isEqualTo(fixedNow.minusSeconds(100));
+    }
+
+    @Test
+    void statsReturnsNullLastClickedAtWhenNeverClicked() {
+        ShortUrl shortUrl = new ShortUrl("abc1234", "https://example.com", fixedNow, null);
+        setId(shortUrl, 42L);
+        when(shortUrlRepository.findByCodeAndDeletedFalse("abc1234")).thenReturn(Optional.of(shortUrl));
+        when(clickEventRepository.findLastClickedAt(42L)).thenReturn(Optional.empty());
+
+        ShortUrlStatsResponse stats = service.stats("abc1234");
+
+        assertThat(stats.totalClicks()).isEqualTo(0L);
+        assertThat(stats.lastClickedAt()).isNull();
+    }
+
+    @Test
+    void statsThrowsShortUrlNotFoundExceptionWhenMissingOrDeleted() {
+        when(shortUrlRepository.findByCodeAndDeletedFalse("missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.stats("missing")).isInstanceOf(ShortUrlNotFoundException.class);
+    }
+
+    private static void setId(ShortUrl shortUrl, Long id) {
+        setField(shortUrl, "id", id);
+    }
+
+    private static void setClickCount(ShortUrl shortUrl, long clickCount) {
+        setField(shortUrl, "clickCount", clickCount);
+    }
+
+    private static void setField(ShortUrl shortUrl, String fieldName, Object value) {
+        try {
+        	var field = ShortUrl.class.getDeclaredField(fieldName);
+        	field.setAccessible(true);
+        	field.set(shortUrl, value);
+        }
+        catch (ReflectiveOperationException e) {
+        	throw new IllegalStateException(e);
+        }
     }
 }

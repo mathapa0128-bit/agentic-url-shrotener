@@ -63,4 +63,34 @@ class ShortUrlRepositoryTest {
 
         assertThat(shortUrlRepository.existsByCode("gone1")).isTrue();
     }
+
+    @Test
+    void incrementClickCountIncreasesCountForActiveRow() {
+        ShortUrl shortUrl = new ShortUrl("active1", "https://example.com/active", Instant.now(), null);
+        entityManager.persistAndFlush(shortUrl);
+
+        int updated = shortUrlRepository.incrementClickCount("active1");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(updated).isEqualTo(1);
+        assertThat(shortUrlRepository.findByCodeAndDeletedFalse("active1").orElseThrow().getClickCount())
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void incrementClickCountDoesNotTouchSoftDeletedRows() {
+        ShortUrl shortUrl = new ShortUrl("deleted2", "https://example.com/deleted", Instant.now(), null);
+        shortUrl.markDeleted();
+        Long id = entityManager.persistAndGetId(shortUrl, Long.class);
+        entityManager.flush();
+
+        int updated = shortUrlRepository.incrementClickCount("deleted2");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(updated).isEqualTo(0);
+        ShortUrl reloaded = entityManager.find(ShortUrl.class, id);
+        assertThat(reloaded.getClickCount()).isEqualTo(0L);
+    }
 }

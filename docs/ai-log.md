@@ -16,12 +16,12 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   redirect lookup path), validated 3-30 chars [A-Za-z0-9_-] with reserved words rejected.
 
 - 2026-12-08: Generated entity/repo/migration/tests with Copilot. Reviewed: entity had no way to
-  soft-delete (Copilot used a JPQL update in the test to work around it), so I added markDeleted()
-  and isExpiredAt(Instant), rewrote that test, and added a test that existsByCode counts
+  soft-delete (Copilot used a JPQL update in the test to work around it), so I added markDeleted ()
+  and isExpiredAt (Instant), rewrote that test, and added a test that existsByCode counts
   soft-deleted codes. Deliberately did not add a click-count setter; will use an atomic UPDATE for
   analytics to avoid lost updates.
 
-- 2026-12-08: Reviewed Copilot's ShortUrlService. Found a check-then-act race in create()
+- 2026-12-08: Reviewed Copilot's ShortUrlService. Found a check-then-act race in create ()
   (existsByCode then save): two concurrent requests could both pass the check and one would hit the
   unique index, surfacing as a 500. Fixed with saveAndFlush + translating
   DataIntegrityViolationException (alias -> AliasAlreadyTakenException, generated code ->
@@ -30,8 +30,8 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   rollback-only.
 
 - 2026-12-08: After the saveAndFlush change, 3 tests failed with NPE because they still stubbed
-  save(). I fixed them in two passes (missed two on the first pass), then searched the test file
-  for ".save(" to confirm no leftovers. Updated the never().save verifications, which would have
+  save (). I fixed them in two passes (missed two on the first pass), then searched the test file
+  for ".save (" to confirm no leftovers. Updated the never ().save verifications, which would have
   passed vacuously. Added two tests for the concurrent-insert translation and a ShortUrlTest
   covering the expiry boundary (expired exactly at expiresAt). Final: all tests green.
 
@@ -44,3 +44,20 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   catch-all Exception handler would turn Spring's own 404/405 into 500s; fixed by delegating
   ErrorResponse exceptions to their own status, with two tests. Smoke-tested create -> redirect
   against the running app.
+
+- 2026-12-08: Analytics decisions: click count incremented with an atomic UPDATE (click_count = click_count + 1) instead
+  of read-modify-write, so concurrent redirects can't lose
+  updates. Recording is async via an application event and a bounded executor (queue 1000,
+  drop-and-log when full), so redirects stay fast and a recording failure never fails the redirect.
+  Trade-off: counting is at-most-once (clicks can be lost on a crash or overflow); a durable
+  queue/outbox would be the production answer. Referrer comes from the Referer header, truncated to
+  512 chars, treated as untrusted input.
+
+- 2026-12-08: Reviewed Copilot's analytics code. Accepted: atomic UPDATE for click count, event-driven
+  async recording with a bounded executor (drop-and-log), V2 migration, Boot 4 imports. Found: one
+  never().save verification in ShortUrlServiceTest that I'd missed earlier and was still vacuous (fixed to
+  saveAndFlush); ShortUrlService.resolve read the clock twice (now once). Existing service tests needed
+  the new constructor args after ShortUrlService gained the event publisher and ClickEventRepository.
+  Noted: ClickRecorder injects itself via @Lazy so recordClick runs through the transactional proxy
+  (self-invocation would bypass @Transactional). Smoke-tested against the running app: 3 redirects, then
+  /stats showed totalClicks 3.

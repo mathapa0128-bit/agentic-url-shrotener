@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,7 +48,7 @@ class ShortUrlControllerTest {
 
 	@Test
 	void redirectReturns302WithLocationHeaderAndEmptyBody() throws Exception {
-		when(shortUrlService.resolve("abc1234")).thenReturn("https://example.com/target");
+		when(shortUrlService.resolve(eq("abc1234"), any())).thenReturn("https://example.com/target");
 
 		mockMvc.perform(get("/abc1234"))
 				.andExpect(status().isFound())
@@ -115,7 +116,7 @@ class ShortUrlControllerTest {
 
 	@Test
 	void redirectNotFoundReturns404() throws Exception {
-		when(shortUrlService.resolve("missing"))
+		when(shortUrlService.resolve(eq("missing"), any()))
 				.thenThrow(new ShortUrlNotFoundException("Short URL not found: missing"));
 
 		mockMvc.perform(get("/missing"))
@@ -146,7 +147,7 @@ class ShortUrlControllerTest {
 
 	@Test
 	void redirectExpiredLinkReturns410() throws Exception {
-		when(shortUrlService.resolve("expired"))
+		when(shortUrlService.resolve(eq("expired"), any()))
 				.thenThrow(new ShortUrlExpiredException("Short URL has expired: expired"));
 
 		mockMvc.perform(get("/expired"))
@@ -167,7 +168,7 @@ class ShortUrlControllerTest {
 
 	@Test
 	void unexpectedExceptionReturns500WithoutLeakingMessage() throws Exception {
-		when(shortUrlService.resolve("boom"))
+		when(shortUrlService.resolve(eq("boom"), any()))
 				.thenThrow(new RuntimeException("sensitive internal detail: db-password=hunter2"));
 
 		mockMvc.perform(get("/boom"))
@@ -187,5 +188,29 @@ class ShortUrlControllerTest {
 	void unsupportedMethodReturns405NotServerError() throws Exception {
 		mockMvc.perform(put("/api/v1/urls"))
 				.andExpect(status().isMethodNotAllowed());
+	}
+
+	@Test
+	void statsReturns200WithBody() throws Exception {
+		Instant createdAt = Instant.parse("2026-01-01T00:00:00Z");
+		Instant lastClickedAt = Instant.parse("2026-01-01T01:00:00Z");
+		ShortUrlStatsResponse stats = new ShortUrlStatsResponse("abc1234", "https://example.com", 5L, lastClickedAt,
+				createdAt, null);
+		when(shortUrlService.stats("abc1234")).thenReturn(stats);
+
+		mockMvc.perform(get("/api/v1/urls/abc1234/stats"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.code").value("abc1234"))
+				.andExpect(jsonPath("$.originalUrl").value("https://example.com"))
+				.andExpect(jsonPath("$.totalClicks").value(5));
+	}
+
+	@Test
+	void statsNotFoundReturns404() throws Exception {
+		when(shortUrlService.stats("missing"))
+				.thenThrow(new ShortUrlNotFoundException("Short URL not found: missing"));
+
+		mockMvc.perform(get("/api/v1/urls/missing/stats"))
+				.andExpect(status().isNotFound());
 	}
 }
