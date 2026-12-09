@@ -248,4 +248,106 @@ class InMemoryAuditLogTest {
 		}
 		return events;
 	}
+
+	@Test
+	void detailsAreKeptInSortedKeyOrderAndAreUnmodifiable() {
+		AuditEvent event = new InMemoryAuditLog(clock).record("run-1", "n", AuditEventType.NODE_OUTCOME, "alice",
+				Map.of("zeta", "1", "alpha", "2", "mid", "3"));
+
+		assertThat(event.details().keySet()).containsExactly("alpha", "mid", "zeta");
+		assertThatThrownBy(() -> event.details().put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
+	void nullDetailKeysOrValuesAreRejectedAndNothingIsRecorded() {
+		InMemoryAuditLog log = new InMemoryAuditLog(clock);
+		Map<String, String> nullValue = new java.util.HashMap<>();
+		nullValue.put("k", null);
+
+		assertThatThrownBy(() -> log.record("run-1", "n", AuditEventType.NODE_OUTCOME, "alice", nullValue))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThat(log.events("run-1")).isEmpty();
+	}
+
+	@Test
+	void headHashCheckAcceptsTheRealHead() {
+		InMemoryAuditLog log = threeEvents();
+
+		assertThat(log.verify("run-1", log.headHash("run-1")).valid()).isTrue();
+	}
+
+	@Test
+	void headHashCheckDetectsEventsRemovedFromTheEnd() {
+		InMemoryAuditLog log = threeEvents();
+		String savedHead = log.headHash("run-1");
+		List<AuditEvent> truncated = new ArrayList<>(log.events("run-1")).subList(0, 2);
+
+		assertThat(InMemoryAuditLog.verify(truncated).valid()).isTrue();
+		VerificationResult result = InMemoryAuditLog.verify(truncated, savedHead);
+		assertThat(result.valid()).isFalse();
+		assertThat(result.firstBadSequence()).isEqualTo(3);
+	}
+
+	@Test
+	void headHashCheckDetectsEventsAddedAfterTheSavedHead() {
+		InMemoryAuditLog log = threeEvents();
+		String savedHead = log.headHash("run-1");
+		log.record("run-1", "n4", AuditEventType.NODE_OUTCOME, "alice", Map.of());
+
+		VerificationResult result = log.verify("run-1", savedHead);
+		assertThat(result.valid()).isFalse();
+		assertThat(result.firstBadSequence()).isEqualTo(4);
+	}
+
+	@Test
+	void headHashCheckOnEmptyLogOnlyAcceptsTheGenesisHash() {
+		InMemoryAuditLog log = new InMemoryAuditLog(clock);
+
+		assertThat(log.verify("run-1", AuditHasher.GENESIS_HASH).valid()).isTrue();
+		VerificationResult result = log.verify("run-1", "a".repeat(64));
+		assertThat(result.valid()).isFalse();
+		assertThat(result.firstBadSequence()).isEqualTo(1);
+	}
+
+	@Test
+	void genesisHeadIsRejectedWhenEventsExist() {
+		VerificationResult result = threeEvents().verify("run-1", AuditHasher.GENESIS_HASH);
+
+		assertThat(result.valid()).isFalse();
+		assertThat(result.firstBadSequence()).isEqualTo(1);
+	}
+
+	@Test
+	void brokenChainIsReportedBeforeTheHeadHashIsChecked() {
+		InMemoryAuditLog log = threeEvents();
+		List<AuditEvent> events = new ArrayList<>(log.events("run-1"));
+		AuditEvent first = events.get(0);
+		events.set(0, new AuditEvent(first.sequence(), first.runId(), first.nodeId(), first.type(), "mallory",
+				first.details(), first.timestamp(), first.previousHash(), first.hash()));
+
+		VerificationResult result = InMemoryAuditLog.verify(events, log.headHash("run-1"));
+		assertThat(result.valid()).isFalse();
+		assertThat(result.firstBadSequence()).isEqualTo(1);
+	}
+
+	@Test
+	void headHashMustNotBeNull() {
+		InMemoryAuditLog log = new InMemoryAuditLog(clock);
+
+		assertThatThrownBy(() -> log.verify("run-1", null)).isInstanceOf(NullPointerException.class);
+	}
+
+	@Test
+	void invalidVerificationResultMustExplainWhy() {
+		assertThatThrownBy(() -> VerificationResult.invalid(1, " ")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> VerificationResult.invalid(1, null)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	private InMemoryAuditLog threeEvents() {
+		InMemoryAuditLog log = new InMemoryAuditLog(clock);
+		log.record("run-1", "n1", AuditEventType.RUN_STARTED, "alice", Map.of());
+		log.record("run-1", "n2", AuditEventType.NODE_TRANSITION, "alice", Map.of());
+		log.record("run-1", "n3", AuditEventType.NODE_OUTCOME, "alice", Map.of());
+		return log;
+	}
 }

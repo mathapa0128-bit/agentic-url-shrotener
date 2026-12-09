@@ -56,6 +56,36 @@ public final class InMemoryAuditLog implements AuditSink {
 		return verify(events(runId));
 	}
 
+	public synchronized VerificationResult verify(String runId, String expectedHeadHash) {
+		return verify(events(runId), expectedHeadHash);
+	}
+
+	/**
+	 * Verifies the chain and also that its last event is exactly {@code expectedHeadHash}, a
+	 * value saved elsewhere (for example in the run report). This is what detects events
+	 * removed from the end of a chain, which {@link #verify(List)} alone cannot see.
+	 */
+	public static VerificationResult verify(List<AuditEvent> events, String expectedHeadHash) {
+		Objects.requireNonNull(expectedHeadHash, "expectedHeadHash must not be null");
+		VerificationResult chain = verify(events);
+		if (!chain.valid()) {
+			return chain;
+		}
+		List<AuditEvent> chainEvents = events == null ? List.of() : events;
+		if (expectedHeadHash.equals(AuditHasher.GENESIS_HASH)) {
+			return chainEvents.isEmpty() ? VerificationResult.ok()
+					: VerificationResult.invalid(1, "events exist but an empty log was expected");
+		}
+		for (int i = 0; i < chainEvents.size(); i++) {
+			if (chainEvents.get(i).hash().equals(expectedHeadHash)) {
+				return i == chainEvents.size() - 1 ? VerificationResult.ok()
+						: VerificationResult.invalid(i + 2L, "events exist after the expected head hash");
+			}
+		}
+		return VerificationResult.invalid(chainEvents.size() + 1L,
+				"expected head hash not found: events are missing from the end of the chain");
+	}
+
 	/**
 	 * Verifies that {@code events} form a single, gap-free, correctly hash-linked chain
 	 * starting from {@link AuditHasher#GENESIS_HASH}. Stops at the first problem found and

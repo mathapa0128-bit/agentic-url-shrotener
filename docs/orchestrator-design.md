@@ -124,8 +124,8 @@ workspace rollback, run-level rollback, approvals, audit hooks.
   moves the node to `RUNNING`, reject moves it to `FAILED`, and changes-requested moves it back to
   `PENDING` with the feedback as an artifact (the re-plan path). Open point: an approved node arrives in
   `RUNNING`, not `READY`, so the executor will need to accept either starting state.
-- **Audit (planned):** the engine reports every transition and decision to an `AuditSink` interface. It
-  is implemented after the engine, in memory first, so the engine can be built and tested without it.
+- **Audit:** the engine reports every transition and decision to an `AuditSink` interface. The in-memory
+  implementation exists (section 11); wiring it into `WorkflowRun` and the coordinator is the next step.
 
 ## 8. Node executor behavior
 
@@ -188,6 +188,8 @@ coordinator (see section 9).
 
 - State is in-memory, so runs don't survive a restart.
 - The audit hash chain detects tampering but does not sign entries.
+- The chain alone cannot detect events removed from the end, so the head hash must be saved outside the
+  log (the run report will carry it) and passed to `verify(runId, expectedHeadHash)`.
 - Stub agents are deterministic fixtures, not evidence of LLM output quality.
 - Approvals have no timeout yet, so a run can wait indefinitely for a human.
 - Agent calls have no timeout, and safe-stop does not interrupt a running agent, so one hung agent can
@@ -208,8 +210,12 @@ coordinator (see section 9).
 - **Appending is serialized:** assigning the sequence number, linking to the previous hash and storing
   the event happen under one lock, so events recorded from parallel workers still form one valid chain.
 - **Verification:** `verify` recomputes every hash and link and reports the first bad sequence number.
-  It detects an edited, removed, reordered or inserted event in the middle of a run. It cannot detect
-  events cut off from the end (see section 10).
+  It detects an edited, removed, reordered or inserted event in the middle of a run. On its own it
+  cannot detect events cut off from the end, so `verify(runId, expectedHeadHash)` also checks that the
+  last event is the head hash saved elsewhere, and reports where events are missing or extra.
+- **Deterministic details:** `details` are copied into a sorted, unmodifiable map and null keys or
+  values are rejected, so the hash, the verification and the JSON export are the same on every JVM run.
+  Tests pin two known hashes so the encoding cannot change without a failing test.
 - **No signing:** a production system would sign the head hash or anchor it somewhere the engine
   cannot write.
 - **Safe run ids:** a run id is limited to letters, digits, `_` and `-` (at most 64 characters),
@@ -228,4 +234,4 @@ coordinator (see section 9).
 - Next: wire the audit log into `WorkflowRun` and the coordinator (run started/node transition/node
   outcome/run finished events), per the listener design in section 11.
 - Planned: workspace and policy engine with snapshot rollback, approvals and REST API, metrics, re-plan,
-  agents, the three scenarios, and the final documents. scenarios, and the final documents.
+  agents, the three scenarios, and the final documents.

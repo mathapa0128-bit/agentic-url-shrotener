@@ -13,6 +13,9 @@ public record VerificationResult(boolean valid, Long firstBadSequence, String re
 		if (!valid && firstBadSequence == null) {
 			throw new IllegalArgumentException("an invalid result must report firstBadSequence");
 		}
+		if (!valid && (reason == null || reason.isBlank())) {
+			throw new IllegalArgumentException("an invalid result must explain why");
+		}
 	}
 
 	public static VerificationResult ok() {

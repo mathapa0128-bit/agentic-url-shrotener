@@ -131,4 +131,25 @@ class AuditHasherTest {
 	private static String hashOf(String runId, String nodeId, String actor, Map<String, String> details) {
 		return AuditHasher.hash(1, runId, nodeId, AuditEventType.RUN_STARTED, actor, details, TIMESTAMP, GENESIS);
 	}
+
+	@Test
+	void hashesMatchPinnedValuesSoTheEncodingCannotChangeSilently() {
+		String first = AuditHasher.hash(1, "run-1", null, AuditEventType.RUN_STARTED, "orchestrator", Map.of(),
+				Instant.parse("2024-01-01T00:00:00Z"), GENESIS);
+		String second = AuditHasher.hash(2, "run-1", "node-1", AuditEventType.NODE_OUTCOME, "agent-x",
+				Map.of("beta", "2", "alpha", "1"), Instant.parse("2024-01-01T00:00:01Z"), first);
+
+		assertThat(first).isEqualTo("c0b2ee4ec44ce23f066553ed535d4e22d2416aea949bafdc30f4bb91ffde6eed");
+		assertThat(second).isEqualTo("9150730274948fdc43d96923e7b443be19f6cb0ae6db15b68cd133d6d2ed9a98");
+	}
+
+	@Test
+	void absentNodeIdAndEmptyNodeIdHashDifferently() {
+		String absent = AuditHasher.hash(1, "run-1", null, AuditEventType.RUN_STARTED, "alice", Map.of(),
+				Instant.parse("2024-01-01T00:00:00Z"), GENESIS);
+		String empty = AuditHasher.hash(1, "run-1", "", AuditEventType.RUN_STARTED, "alice", Map.of(),
+				Instant.parse("2024-01-01T00:00:00Z"), GENESIS);
+
+		assertThat(absent).isNotEqualTo(empty);
+	}
 }

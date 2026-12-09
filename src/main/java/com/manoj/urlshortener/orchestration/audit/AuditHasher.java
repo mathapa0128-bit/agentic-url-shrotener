@@ -46,6 +46,13 @@ public final class AuditHasher {
 		writeField(buffer, type.name());
 		writeField(buffer, actor);
 
+		if (details != null) {
+			for (Map.Entry<String, String> entry : details.entrySet()) {
+				if (entry.getKey() == null || entry.getValue() == null) {
+					throw new IllegalArgumentException("details must not contain null keys or values");
+				}
+			}
+		}
 		Map<String, String> sortedDetails = details == null ? Map.of() : new TreeMap<>(details);
 		writeInt(buffer, sortedDetails.size());
 		for (Map.Entry<String, String> entry : sortedDetails.entrySet()) {

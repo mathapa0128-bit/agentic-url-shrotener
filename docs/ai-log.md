@@ -130,3 +130,16 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   `@RepeatedTest(20)` concurrency test: 8 threads x 50 events behind a start latch into one
   `InMemoryAuditLog`, asserting a gap-free 1..400 sequence and a valid chain. Full suite: 781 tests,
   0 failures after adding the package. Not yet wired into `WorkflowRun`/`WorkflowCoordinator`.
+
+- 2026-12-09: Reviewed the audit core before wiring it in and found three problems. (1) `AuditEvent`
+  copied `details` with `Map.copyOf(new TreeMap<>(...))`, which drops the sort order; I confirmed the
+  iteration order changes between JVM runs, so the JSON export was not deterministic. Replaced it with a
+  sorted, unmodifiable copy that rejects null keys and values. (2) `verify` could not detect events cut
+  off from the end of a chain (my own test documented this), so I added `verify(runId, expectedHeadHash)`
+  which checks the chain first and then that the last event is the saved head hash. (3)
+  `VerificationResult.invalid` accepted a blank reason; it now must explain why. A plain-Java check
+  found a fourth: a null detail value failed inside `AuditHasher` with a raw `NullPointerException`, so
+  the hasher now rejects it with a clear `IllegalArgumentException`. Added tests for sorted details,
+  null rejection, head-hash truncation/extension/empty-log cases, and two pinned hash values that I
+  computed with an independent Python implementation to check the encoding. Design note section 11 and
+  section 10 updated to match. Next: wire the audit log into `WorkflowRun` and the coordinator.

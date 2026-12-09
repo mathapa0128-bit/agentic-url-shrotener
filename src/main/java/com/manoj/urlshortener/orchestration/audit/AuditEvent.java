@@ -1,6 +1,7 @@
 package com.manoj.urlshortener.orchestration.audit;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -31,10 +32,24 @@ public record AuditEvent(long sequence, String runId, String nodeId, AuditEventT
 		if (actor == null || actor.isBlank()) {
 			throw new IllegalArgumentException("actor must not be blank");
 		}
-		details = details == null ? Map.of() : Map.copyOf(new TreeMap<>(details));
+		details = sortedCopy(details);
 		Objects.requireNonNull(timestamp, "timestamp must not be null");
 		requireHash(previousHash, "previousHash");
 		requireHash(hash, "hash");
+	}
+
+	private static Map<String, String> sortedCopy(Map<String, String> details) {
+		if (details == null) {
+			return Map.of();
+		}
+		TreeMap<String, String> sorted = new TreeMap<>();
+		for (Map.Entry<String, String> entry : details.entrySet()) {
+			if (entry.getKey() == null || entry.getValue() == null) {
+				throw new IllegalArgumentException("details must not contain null keys or values");
+			}
+			sorted.put(entry.getKey(), entry.getValue());
+		}
+		return Collections.unmodifiableMap(sorted);
 	}
 
 	private static void requireHash(String value, String fieldName) {
