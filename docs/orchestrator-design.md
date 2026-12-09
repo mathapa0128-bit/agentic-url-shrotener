@@ -368,7 +368,31 @@ coordinator has an `ApprovalConfig`, the write waits for a human instead of bein
 - **Path text:** the path comes from an agent, so it is shortened to 200 characters and control
   characters are replaced before a person reads it.
 
-## 17. Status
+## 17. Reliability metrics
+
+`MetricsCalculator.compute(report, auditEvents)` returns a `RunMetrics` for one finished run. It reads
+only the run report and the run's audit events, so the numbers can be recomputed later and cannot drift
+from the trail. It keeps no state and starts no threads.
+
+- **Outcome:** nodes by final state, `successRate` (succeeded / all nodes) and `firstAttemptSuccessRate`
+  (of the nodes that ran, how many succeeded on the first attempt).
+- **Retries and fallbacks:** total attempts, retries (attempts beyond the first) and attempts made by a
+  fallback agent. Per node, `NodeMetrics` also has the final state and how long it ran.
+- **Rollbacks:** nodes that ended `ROLLED_BACK`.
+- **Policy and approvals:** counts of policy decisions by outcome and approval decisions by decision
+  (including timeouts and stops), plus total and longest time nodes spent awaiting a human. Waits come from
+  the audit timestamps for node-level approval; change-level approvals (section 16) are counted but have no
+  wait time recorded.
+- **Recovery:** `recoveredNodes` failed at least once and later succeeded; `meanTimeToRecover` is the mean
+  time from a node's first failed attempt to its success. `firstFailedNode` is the first node whose final
+  outcome was a failure.
+- **`auditVerified`** is true only when the report carries a head hash and the events match it, so a
+  metrics reader can tell whether the numbers come from an intact trail.
+- **Limits:** an empty workflow gives zeros, not NaN. Times use the clock the run used, so a fixed test
+  clock gives zero durations. Metrics are per run; there is no store of past runs yet, so no trend over
+  time and no HTTP endpoint until a run registry exists.
+
+## 18. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -379,6 +403,7 @@ coordinator has an `ApprovalConfig`, the write waits for a human instead of bein
 - Done: approvals with timeout, change requests and kill-switch handling (section 14).
 - Done: the approval REST endpoints with an optional shared token (section 15).
 - Done: policy-flagged changes are settled by a human through the same board (section 16).
-- Next: metrics (success rate, retries, rollbacks, latency).
-- Planned: re-plan,
+- Done: reliability metrics computed from the report and audit events (section 17).
+- Next: re-plan when an artifact changes, then the agents.
+- Planned:
   agents, the three scenarios, and the final documents.

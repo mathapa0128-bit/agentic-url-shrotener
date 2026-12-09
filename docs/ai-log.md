@@ -216,3 +216,11 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   helper I wrote for a broken audit log did not compile because the audit interface has two methods, so
   that test became an anonymous class. Not done: many waiting nodes can use up the worker pool.
 
+- 2026-12-09: Added run metrics: success rate, first-attempt success rate, retries, fallback use, rollbacks,
+  policy and approval counts, approval wait time, mean time to recover and run duration. Claude designed and
+  implemented it directly. The decision I agree with: the numbers are computed only from the run report and
+  the audit events, never from live counters, so anyone can recompute them from the saved trail, and a
+  `auditVerified` flag says whether that trail still matches its head hash. Tests use a clock I move by hand
+  so the durations are exact (for example approval wait 10 s, recovery 10 s, run 60 s), plus one real run
+  with a flaky agent. Not done: no HTTP endpoint yet, because there is no store of past runs to read from.
+
