@@ -65,3 +65,11 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
 - 2026-12-08: Had Copilot write ShortUrlEndToEndTest (create -> 3 redirects -> stats via Awaitility ->
   delete -> 404, plus duplicate alias -> 409). Verified: no mocks, no Thread.sleep, Boot 4 import
   package confirmed by Copilot via jar inspection. No changes needed.
+
+- 2026-12-08: Orchestrator design decisions (see docs/orchestrator-design.md). Had Copilot generate the
+  pure model (NodeState, RetryPolicy, WorkflowNode, WorkflowDefinition, Artifact) with tests. Accepted:
+  in-degree cycle detection (catches self-loops), deterministic ordering via sorted ids, immutable
+  collections. Found: Artifact accepted any contentHash, which would undermine change detection and the
+  audit trail, so the constructor now verifies the hash against the content; Artifact.of threw NPE where
+  the constructor threw IAE for null content (made consistent). Added tests for self-loop, cycle in a
+  larger graph, determinism, immutability and hash tampering.
