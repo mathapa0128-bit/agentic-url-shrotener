@@ -193,6 +193,8 @@ coordinator (see section 9).
 - Stub agents are deterministic fixtures, not evidence of LLM output quality.
 - `decidedBy` on an approval is self-reported. The prototype has no authentication, so the audit trail
   records who *said* they decided, not a verified identity.
+- A policy-flagged write waiting for approval holds a worker thread until it is answered, times out, or the
+  run is stopped (section 16).
 - A node rejected or timed out before it ever ran ends `FAILED`, not `ROLLED_BACK`, because it never
   wrote anything.
 - Agent calls have no timeout, and safe-stop does not interrupt a running agent, so one hung agent can
@@ -291,8 +293,9 @@ coordinator (see section 9).
   config-file passwords), so it misses anything that does not look like those. The dependency rule
   denies a pom it cannot fully parse instead of guessing.
 - **Connected:** agents write only through `AgentWorkspace`, which wraps `GuardedWorkspace` on the node's
-  staged copy, and every decision is audited under the node. Approval-required changes are not applied yet:
-  approvals have no REST endpoint, so for now the agent just gets the decision back.
+  staged copy, and every decision is audited under the node. A change that needs approval is settled by a
+  human when approvals are configured (section 16); otherwise the agent just gets the decision back and the
+  change is not applied.
 
 ## 14. Approvals
 
@@ -341,7 +344,31 @@ A node with `requiresApproval` does not run until a human decides. Nothing block
 - The validation rules live in one place (`ApprovalResponse`); the controller only translates its
   `IllegalArgumentException` into a 400.
 
-## 16. Status
+## 16. Approval of policy-flagged changes
+
+When the policy engine answers REQUIRE_APPROVAL (for example a write to a protected path), and the
+coordinator has an `ApprovalConfig`, the write waits for a human instead of being refused.
+
+- **Flow:** `GuardedWorkspace` asks a `WriteApprover` (`BoardWriteApprover`). It puts a request on the same
+  `ApprovalBoard` that section 15 exposes, reading "WRITE 'path' needs approval (rule: reason)". It never
+  includes the file content. The reviewer answers through the same endpoint, using the node's id.
+- **Result:** APPROVE applies the change to the node's staged copy, like any allowed write. REJECT and
+  REQUEST_CHANGES come back to the agent as a DENY carrying the reviewer's comment, so the agent can
+  react. If the agent then fails, the node is rolled back as usual and nothing was published.
+- **Fails closed:** timeout, stop request, interruption, a request that cannot be registered (the node
+  already has one waiting), an approver error, or an approval that cannot be written to the audit log all
+  mean DENY. Only an approval that is also in the audit log means ALLOW.
+- **Audit:** an `APPROVAL_DECISION` event with `scope=change`, the kind and path, and the decision. The
+  actor is the reviewer, or `system` for a timeout or stop.
+- **Trade-off, stated plainly:** node-level approval (section 14) holds no thread, but an agent is in the
+  middle of a synchronous call and cannot continue without the answer, so this wait holds the worker
+  thread running that agent. The wait is bounded by the approval timeout and checks the kill switch every
+  50 ms, but many nodes waiting at once can use up the worker pool. A future agent API that can suspend
+  would remove this.
+- **Path text:** the path comes from an agent, so it is shortened to 200 characters and control
+  characters are replaced before a person reads it.
+
+## 17. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -351,6 +378,7 @@ A node with `requiresApproval` does not run until a human decides. Nothing block
   agent write (section 13), both wired into the executor and coordinator.
 - Done: approvals with timeout, change requests and kill-switch handling (section 14).
 - Done: the approval REST endpoints with an optional shared token (section 15).
-- Next: routing policy `REQUIRE_APPROVAL` changes through the board.
-- Planned: metrics, re-plan,
+- Done: policy-flagged changes are settled by a human through the same board (section 16).
+- Next: metrics (success rate, retries, rollbacks, latency).
+- Planned: re-plan,
   agents, the three scenarios, and the final documents.

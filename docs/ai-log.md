@@ -207,3 +207,12 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   self-reported, and with no token set the endpoints are open. Claude could not compile Spring code in its
   sandbox, so these tests were only checked by running them on my machine.
 
+- 2026-12-09: Made approvals cover policy-flagged writes, so a write to a protected path waits for a human
+  instead of just being refused. Claude designed and implemented it directly. The honest design problem: an
+  agent calls the workspace in the middle of its work and cannot continue without an answer, so unlike
+  node-level approval this has to hold the worker thread. I accepted that and kept it safe: the wait is
+  bounded by the approval timeout, it watches the kill switch, and everything that is not a clear,
+  audited approval means deny. The reviewer's comment goes back to the agent on a reject. While testing, a
+  helper I wrote for a broken audit log did not compile because the audit interface has two methods, so
+  that test became an anonymous class. Not done: many waiting nodes can use up the worker pool.
+

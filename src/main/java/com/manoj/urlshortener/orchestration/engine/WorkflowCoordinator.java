@@ -3,6 +3,7 @@ package com.manoj.urlshortener.orchestration.engine;
 import com.manoj.urlshortener.orchestration.agent.Agent;
 import com.manoj.urlshortener.orchestration.agent.AgentInput;
 import com.manoj.urlshortener.orchestration.approval.ApprovalResponse;
+import com.manoj.urlshortener.orchestration.approval.BoardWriteApprover;
 import com.manoj.urlshortener.orchestration.audit.AuditEventType;
 import com.manoj.urlshortener.orchestration.audit.AuditSink;
 import com.manoj.urlshortener.orchestration.model.Artifact;
@@ -11,6 +12,7 @@ import com.manoj.urlshortener.orchestration.model.NodeStateMachine;
 import com.manoj.urlshortener.orchestration.model.WorkflowDefinition;
 import com.manoj.urlshortener.orchestration.model.WorkflowNode;
 import com.manoj.urlshortener.orchestration.model.WorkflowRun;
+import com.manoj.urlshortener.orchestration.policy.WriteApprover;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -269,7 +271,11 @@ public final class WorkflowCoordinator {
             NodeWorkspaceSession session = null;
             AgentInput effectiveInput = input;
             if (config.workspace() != null) {
-                session = new NodeWorkspaceSession(config.workspace(), config.policyEngine(), runId, nodeId);
+                WriteApprover approver = config.approvals() == null ? null
+                        : new BoardWriteApprover(config.approvals().board(), config.approvals().timeout(),
+                                config.clock(), config.auditSink(), stopRequested);
+                session = new NodeWorkspaceSession(config.workspace(), config.policyEngine(), approver, runId,
+                        nodeId);
                 effectiveInput = input.withWorkspace(session.agentWorkspace());
             }
             NodeExecutor executor = new NodeExecutor(run, config.sleeper(), stopRequested, config.clock(), session);

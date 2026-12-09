@@ -14,15 +14,22 @@ public final class GuardedWorkspace {
 
 	private final Workspace workspace;
 	private final PolicyEngine engine;
+	private final WriteApprover approver;
 
 	public GuardedWorkspace(Workspace workspace, PolicyEngine engine) {
+		this(workspace, engine, null);
+	}
+
+	/** With an {@code approver}, a change marked REQUIRE_APPROVAL is applied if the approver allows it. */
+	public GuardedWorkspace(Workspace workspace, PolicyEngine engine, WriteApprover approver) {
 		this.workspace = Objects.requireNonNull(workspace, "workspace must not be null");
 		this.engine = Objects.requireNonNull(engine, "engine must not be null");
+		this.approver = approver;
 	}
 
 	public PolicyDecision write(String runId, String nodeId, String path, String content) {
 		ChangeRequest request = ChangeRequest.write(path, content);
-		PolicyDecision decision = engine.decide(runId, nodeId, request);
+		PolicyDecision decision = decide(runId, nodeId, request);
 		if (!decision.isAllowed()) {
 			return decision;
 		}
@@ -40,9 +47,25 @@ public final class GuardedWorkspace {
 		}
 	}
 
+	/** The engine's decision, with REQUIRE_APPROVAL settled by the approver when there is one. */
+	private PolicyDecision decide(String runId, String nodeId, ChangeRequest request) {
+		PolicyDecision decision = engine.decide(runId, nodeId, request);
+		if (decision.outcome() != PolicyOutcome.REQUIRE_APPROVAL || approver == null) {
+			return decision;
+		}
+		try {
+			PolicyDecision settled = approver.resolve(runId, nodeId, request, decision);
+			return settled == null ? PolicyDecision.deny("approval-unavailable", "no answer from the approver")
+					: settled;
+		}
+		catch (RuntimeException e) {
+			return PolicyDecision.deny("approval-unavailable", "the approver failed");
+		}
+	}
+
 	public PolicyDecision delete(String runId, String nodeId, String path) {
 		ChangeRequest request = ChangeRequest.delete(path);
-		PolicyDecision decision = engine.decide(runId, nodeId, request);
+		PolicyDecision decision = decide(runId, nodeId, request);
 		if (!decision.isAllowed()) {
 			return decision;
 		}

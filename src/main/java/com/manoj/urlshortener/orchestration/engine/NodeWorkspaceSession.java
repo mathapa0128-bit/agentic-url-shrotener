@@ -2,6 +2,7 @@ package com.manoj.urlshortener.orchestration.engine;
 
 import com.manoj.urlshortener.orchestration.policy.AgentWorkspace;
 import com.manoj.urlshortener.orchestration.policy.PolicyEngine;
+import com.manoj.urlshortener.orchestration.policy.WriteApprover;
 import com.manoj.urlshortener.orchestration.workspace.Workspace;
 import com.manoj.urlshortener.orchestration.workspace.WorkspaceChanges;
 
@@ -22,11 +23,16 @@ final class NodeWorkspaceSession implements AttemptScope {
 	private Map<String, String> baseline;
 
 	NodeWorkspaceSession(Workspace shared, PolicyEngine engine, String runId, String nodeId) {
+		this(shared, engine, null, runId, nodeId);
+	}
+
+	NodeWorkspaceSession(Workspace shared, PolicyEngine engine, WriteApprover approver, String runId,
+			String nodeId) {
 		this.shared = Objects.requireNonNull(shared, "shared must not be null");
 		this.staging = shared.copy();
 		this.baseline = staging.files();
 		this.agentWorkspace = new AgentWorkspace(staging, Objects.requireNonNull(engine, "engine must not be null"),
-				runId, nodeId);
+				approver, runId, nodeId);
 	}
 
 	AgentWorkspace agentWorkspace() {

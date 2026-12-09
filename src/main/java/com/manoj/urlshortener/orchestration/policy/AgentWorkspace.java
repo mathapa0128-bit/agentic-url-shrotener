@@ -20,8 +20,15 @@ public final class AgentWorkspace {
 	private final String nodeId;
 
 	public AgentWorkspace(Workspace staging, PolicyEngine engine, String runId, String nodeId) {
+		this(staging, engine, null, runId, nodeId);
+	}
+
+	/** With an {@code approver}, writes the policy marks REQUIRE_APPROVAL wait for a human decision. */
+	public AgentWorkspace(Workspace staging, PolicyEngine engine, WriteApprover approver, String runId,
+			String nodeId) {
 		this.staging = Objects.requireNonNull(staging, "staging must not be null");
-		this.guarded = new GuardedWorkspace(staging, Objects.requireNonNull(engine, "engine must not be null"));
+		this.guarded = new GuardedWorkspace(staging, Objects.requireNonNull(engine, "engine must not be null"),
+				approver);
 		this.runId = runId;
 		this.nodeId = nodeId;
 	}
