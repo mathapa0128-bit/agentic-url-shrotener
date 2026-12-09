@@ -1,0 +1,510 @@
+{
+  "runId": "brownfield",
+  "status": "SUCCEEDED",
+  "headHash": "e670810c87b898eaf70b3674dcdc4a78f042d247c7233fb9783b953852efb640",
+  "chainValid": true,
+  "events": [
+    {
+      "sequence": 1,
+      "timestamp": "2026-01-02T09:00:00Z",
+      "type": "RUN_STARTED",
+      "nodeId": null,
+      "actor": "coordinator",
+      "details": {
+        "initialArtifacts": "requirements",
+        "nodes": "7"
+      },
+      "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "f0f84cd127db48654a19ae6c268eace2bff5a73ab5d81b05992c0f30665ac30d"
+    },
+    {
+      "sequence": 2,
+      "timestamp": "2026-01-02T09:00:01Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "plan",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "f0f84cd127db48654a19ae6c268eace2bff5a73ab5d81b05992c0f30665ac30d",
+      "hash": "4af1412903f55530cb78a40288bade2bb04581870b9df8da3de5e94f574577c9"
+    },
+    {
+      "sequence": 3,
+      "timestamp": "2026-01-02T09:00:02Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "plan",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "4af1412903f55530cb78a40288bade2bb04581870b9df8da3de5e94f574577c9",
+      "hash": "91bbc8bc86c5a702aeb83d2960f10b99fb31aa10d410c069bc49aead2fe62a29"
+    },
+    {
+      "sequence": 4,
+      "timestamp": "2026-01-02T09:00:05Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "plan",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "91bbc8bc86c5a702aeb83d2960f10b99fb31aa10d410c069bc49aead2fe62a29",
+      "hash": "2902ce9f0f5fb68abb3cf8305933f702c4fc4eab91ab1ed267728ed16338b785"
+    },
+    {
+      "sequence": 5,
+      "timestamp": "2026-01-02T09:00:06Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "plan",
+      "actor": "engine",
+      "details": {
+        "attempts": "1",
+        "reason": "succeeded on attempt 1",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "2902ce9f0f5fb68abb3cf8305933f702c4fc4eab91ab1ed267728ed16338b785",
+      "hash": "9eed753da2b88282143c2fac4f9861f1f374fa4f3f6bc725ca7f9490b706850e"
+    },
+    {
+      "sequence": 6,
+      "timestamp": "2026-01-02T09:00:07Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "design",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "9eed753da2b88282143c2fac4f9861f1f374fa4f3f6bc725ca7f9490b706850e",
+      "hash": "c6334d548fe266fc06c90bd23c6b207ca034c0af931cc66401521b7c7e113fda"
+    },
+    {
+      "sequence": 7,
+      "timestamp": "2026-01-02T09:00:08Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "design",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "c6334d548fe266fc06c90bd23c6b207ca034c0af931cc66401521b7c7e113fda",
+      "hash": "3d8f47e3aa408158a3ecd0cf51ff1a6147ea4adbefa9ccbd03189e0cd9fd865c"
+    },
+    {
+      "sequence": 8,
+      "timestamp": "2026-01-02T09:00:11Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "design",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "3d8f47e3aa408158a3ecd0cf51ff1a6147ea4adbefa9ccbd03189e0cd9fd865c",
+      "hash": "77e99a1bf5af6725a600d4c8763f540ee18880add725fdbc28f4628094b40005"
+    },
+    {
+      "sequence": 9,
+      "timestamp": "2026-01-02T09:00:12Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "design",
+      "actor": "engine",
+      "details": {
+        "attempts": "1",
+        "reason": "succeeded on attempt 1",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "77e99a1bf5af6725a600d4c8763f540ee18880add725fdbc28f4628094b40005",
+      "hash": "703a567c8c6a476f7ac7fed30f08ffcd478c7f6ae2cc385c7706d4f57e5e2ed2"
+    },
+    {
+      "sequence": 10,
+      "timestamp": "2026-01-02T09:00:13Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "code",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "703a567c8c6a476f7ac7fed30f08ffcd478c7f6ae2cc385c7706d4f57e5e2ed2",
+      "hash": "8cc2c547853f62e1f0503c9fb44865f17175262c84dd2e4b0d9a916a40c03a34"
+    },
+    {
+      "sequence": 11,
+      "timestamp": "2026-01-02T09:00:14Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "docs",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "8cc2c547853f62e1f0503c9fb44865f17175262c84dd2e4b0d9a916a40c03a34",
+      "hash": "356e2edeb30ab7232354bd201196d84c84844ae7c5cc1f5701d98b4ad9bab1ff"
+    },
+    {
+      "sequence": 12,
+      "timestamp": "2026-01-02T09:00:15Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "code",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "356e2edeb30ab7232354bd201196d84c84844ae7c5cc1f5701d98b4ad9bab1ff",
+      "hash": "79146034a09adbc6b778b774a9b23333cc4978bc141d04e0f67bb832a0f70617"
+    },
+    {
+      "sequence": 13,
+      "timestamp": "2026-01-02T09:00:17Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "docs",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "79146034a09adbc6b778b774a9b23333cc4978bc141d04e0f67bb832a0f70617",
+      "hash": "10bab9260562d43bd3ec23105a459c6a0958ba33b712f9ce835c2e10ffa22e8a"
+    },
+    {
+      "sequence": 14,
+      "timestamp": "2026-01-02T09:00:19Z",
+      "type": "POLICY_DECISION",
+      "nodeId": "code",
+      "actor": "policy-engine",
+      "details": {
+        "kind": "WRITE",
+        "outcome": "ALLOW",
+        "path": "src/main/java/com/example/ShortUrlService.java",
+        "reason": "no rule objected",
+        "rule": "policy"
+      },
+      "previousHash": "10bab9260562d43bd3ec23105a459c6a0958ba33b712f9ce835c2e10ffa22e8a",
+      "hash": "3ace3bd14cf676dacad70c5b8ee18ab3dcba6961ba8bf880ef6f5aa3d8cf56b2"
+    },
+    {
+      "sequence": 15,
+      "timestamp": "2026-01-02T09:00:21Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "code",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "RETRYING"
+      },
+      "previousHash": "3ace3bd14cf676dacad70c5b8ee18ab3dcba6961ba8bf880ef6f5aa3d8cf56b2",
+      "hash": "0ee37f1394fc00a72a76700d185c6b20c7423eebcb70572bd147b6528710eddc"
+    },
+    {
+      "sequence": 16,
+      "timestamp": "2026-01-02T09:00:22Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "code",
+      "actor": "engine",
+      "details": {
+        "from": "RETRYING",
+        "to": "RUNNING"
+      },
+      "previousHash": "0ee37f1394fc00a72a76700d185c6b20c7423eebcb70572bd147b6528710eddc",
+      "hash": "63134b4651e66f281689d6295e921178c83bfcd14eeaf77ae5def0546cd6f16e"
+    },
+    {
+      "sequence": 17,
+      "timestamp": "2026-01-02T09:00:24Z",
+      "type": "POLICY_DECISION",
+      "nodeId": "code",
+      "actor": "policy-engine",
+      "details": {
+        "kind": "WRITE",
+        "outcome": "ALLOW",
+        "path": "src/main/java/com/example/ShortUrlService.java",
+        "reason": "no rule objected",
+        "rule": "policy"
+      },
+      "previousHash": "63134b4651e66f281689d6295e921178c83bfcd14eeaf77ae5def0546cd6f16e",
+      "hash": "fd14c4ff2b583ead40e5e4063bd698f9b8b661a61fb24f50436173437ed06479"
+    },
+    {
+      "sequence": 18,
+      "timestamp": "2026-01-02T09:00:26Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "code",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "fd14c4ff2b583ead40e5e4063bd698f9b8b661a61fb24f50436173437ed06479",
+      "hash": "db0dd2f19b07b350a6362aa050fd23a464b9f24743046b934cb50e51be8109bb"
+    },
+    {
+      "sequence": 19,
+      "timestamp": "2026-01-02T09:00:27Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "code",
+      "actor": "engine",
+      "details": {
+        "attempts": "2",
+        "reason": "succeeded via fallback",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "db0dd2f19b07b350a6362aa050fd23a464b9f24743046b934cb50e51be8109bb",
+      "hash": "df421ea4d47a0aba93caa9b798a23d338748e4c984edaf6c66d8e8d9e1f62fec"
+    },
+    {
+      "sequence": 20,
+      "timestamp": "2026-01-02T09:00:28Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "test",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "df421ea4d47a0aba93caa9b798a23d338748e4c984edaf6c66d8e8d9e1f62fec",
+      "hash": "f44ce403d5a5169f77f4789416e851d283d0d0882826aabdcb8bee81b634b9dc"
+    },
+    {
+      "sequence": 21,
+      "timestamp": "2026-01-02T09:00:29Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "test",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "f44ce403d5a5169f77f4789416e851d283d0d0882826aabdcb8bee81b634b9dc",
+      "hash": "907fff89fbbb77bc7370e2c9c164745c2e345171a2fc9426df7521caca426739"
+    },
+    {
+      "sequence": 22,
+      "timestamp": "2026-01-02T09:00:32Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "test",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "907fff89fbbb77bc7370e2c9c164745c2e345171a2fc9426df7521caca426739",
+      "hash": "019e77bf844aa8eaf013fcf0107ac1b6ecbe4c8cfd8eca60243dceca87ef8055"
+    },
+    {
+      "sequence": 23,
+      "timestamp": "2026-01-02T09:00:33Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "test",
+      "actor": "engine",
+      "details": {
+        "attempts": "1",
+        "reason": "succeeded on attempt 1",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "019e77bf844aa8eaf013fcf0107ac1b6ecbe4c8cfd8eca60243dceca87ef8055",
+      "hash": "b67aa1228727192e15c2becf5c3546d540fa4be8a4db30eefb3b3b0f28558287"
+    },
+    {
+      "sequence": 24,
+      "timestamp": "2026-01-02T09:00:34Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "review",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "b67aa1228727192e15c2becf5c3546d540fa4be8a4db30eefb3b3b0f28558287",
+      "hash": "850b69d0ca74fd81d49890db36e000616ef50d6b798c24c5d948ff9a6c81b252"
+    },
+    {
+      "sequence": 25,
+      "timestamp": "2026-01-02T09:00:35Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "review",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "850b69d0ca74fd81d49890db36e000616ef50d6b798c24c5d948ff9a6c81b252",
+      "hash": "7d96108641809c10adabe9791e3906f48bc38fd2b6c971222abb69a51a4e34e0"
+    },
+    {
+      "sequence": 26,
+      "timestamp": "2026-01-02T09:00:38Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "review",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "7d96108641809c10adabe9791e3906f48bc38fd2b6c971222abb69a51a4e34e0",
+      "hash": "ad7e5efb25277c1fff0bc211727ef5cf347ba95a73196e414e8931d09ca298d2"
+    },
+    {
+      "sequence": 27,
+      "timestamp": "2026-01-02T09:00:39Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "review",
+      "actor": "engine",
+      "details": {
+        "attempts": "1",
+        "reason": "succeeded on attempt 1",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "ad7e5efb25277c1fff0bc211727ef5cf347ba95a73196e414e8931d09ca298d2",
+      "hash": "5deee8d65569e82502d21fe3c9aa08a866843c1326429b23f8846cb95314d828"
+    },
+    {
+      "sequence": 28,
+      "timestamp": "2026-01-02T09:00:40Z",
+      "type": "POLICY_DECISION",
+      "nodeId": "docs",
+      "actor": "policy-engine",
+      "details": {
+        "kind": "WRITE",
+        "outcome": "ALLOW",
+        "path": "docs/CLICKS.md",
+        "reason": "no rule objected",
+        "rule": "policy"
+      },
+      "previousHash": "5deee8d65569e82502d21fe3c9aa08a866843c1326429b23f8846cb95314d828",
+      "hash": "c79a687e2a9677847b4be9a5849191c65fc8ee7b4c0bd9cb50477d843b153ef0"
+    },
+    {
+      "sequence": 29,
+      "timestamp": "2026-01-02T09:00:42Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "docs",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "c79a687e2a9677847b4be9a5849191c65fc8ee7b4c0bd9cb50477d843b153ef0",
+      "hash": "0fa7e1712dc13cc0967da493efa670c49748d4155f37faef7979afe56827b4e8"
+    },
+    {
+      "sequence": 30,
+      "timestamp": "2026-01-02T09:00:43Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "docs",
+      "actor": "engine",
+      "details": {
+        "attempts": "1",
+        "reason": "succeeded on attempt 1",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "0fa7e1712dc13cc0967da493efa670c49748d4155f37faef7979afe56827b4e8",
+      "hash": "223e7b012a617d60187cd495f2957fb1c1ae400cb4d0a03792fb1864725bd2bd"
+    },
+    {
+      "sequence": 31,
+      "timestamp": "2026-01-02T09:00:44Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "deploy",
+      "actor": "engine",
+      "details": {
+        "from": "PENDING",
+        "to": "READY"
+      },
+      "previousHash": "223e7b012a617d60187cd495f2957fb1c1ae400cb4d0a03792fb1864725bd2bd",
+      "hash": "a2beee133b7ad337debbc2afa83735013285b2f2026da3ff06ed28527a071789"
+    },
+    {
+      "sequence": 32,
+      "timestamp": "2026-01-02T09:00:45Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "deploy",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "a2beee133b7ad337debbc2afa83735013285b2f2026da3ff06ed28527a071789",
+      "hash": "edede6167a26cf402745c63340fc682571437e971f2887e779cee284a2adc95f"
+    },
+    {
+      "sequence": 33,
+      "timestamp": "2026-01-02T09:00:47Z",
+      "type": "POLICY_DECISION",
+      "nodeId": "deploy",
+      "actor": "policy-engine",
+      "details": {
+        "kind": "WRITE",
+        "outcome": "REQUIRE_APPROVAL",
+        "path": "deploy/release.txt",
+        "reason": "path is protected and needs a human approval",
+        "rule": "protected-path"
+      },
+      "previousHash": "edede6167a26cf402745c63340fc682571437e971f2887e779cee284a2adc95f",
+      "hash": "0fcd29a172328dbe1efb7e107ed4ee877cbdb6457514dd3cee73eba0da7c56fb"
+    },
+    {
+      "sequence": 34,
+      "timestamp": "2026-01-02T09:00:49Z",
+      "type": "APPROVAL_DECISION",
+      "nodeId": "deploy",
+      "actor": "scripted-reviewer",
+      "details": {
+        "comment": "scripted approval for the demo",
+        "decision": "APPROVE",
+        "kind": "WRITE",
+        "path": "'deploy/release.txt'",
+        "scope": "change"
+      },
+      "previousHash": "0fcd29a172328dbe1efb7e107ed4ee877cbdb6457514dd3cee73eba0da7c56fb",
+      "hash": "de30411560bf48a777856dd1e216c10e26deaeee2c5e03806575754030222736"
+    },
+    {
+      "sequence": 35,
+      "timestamp": "2026-01-02T09:00:51Z",
+      "type": "NODE_TRANSITION",
+      "nodeId": "deploy",
+      "actor": "engine",
+      "details": {
+        "from": "RUNNING",
+        "to": "SUCCEEDED"
+      },
+      "previousHash": "de30411560bf48a777856dd1e216c10e26deaeee2c5e03806575754030222736",
+      "hash": "9bf67d42d817a46577568c6c88325271f718d0e741d203b15c3ab05610419a6a"
+    },
+    {
+      "sequence": 36,
+      "timestamp": "2026-01-02T09:00:52Z",
+      "type": "NODE_OUTCOME",
+      "nodeId": "deploy",
+      "actor": "engine",
+      "details": {
+        "attempts": "1",
+        "reason": "succeeded on attempt 1",
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "9bf67d42d817a46577568c6c88325271f718d0e741d203b15c3ab05610419a6a",
+      "hash": "28d10efe5fb22013c05537d8378cfedd54d41c4e11557811f7330b61dd12a3aa"
+    },
+    {
+      "sequence": 37,
+      "timestamp": "2026-01-02T09:00:53Z",
+      "type": "RUN_FINISHED",
+      "nodeId": null,
+      "actor": "coordinator",
+      "details": {
+        "status": "SUCCEEDED"
+      },
+      "previousHash": "28d10efe5fb22013c05537d8378cfedd54d41c4e11557811f7330b61dd12a3aa",
+      "hash": "e670810c87b898eaf70b3674dcdc4a78f042d247c7233fb9783b953852efb640"
+    }
+  ]
+}

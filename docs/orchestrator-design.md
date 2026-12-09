@@ -452,7 +452,7 @@ Each scenario is a class that builds a workflow, runs it through the real coordi
 and saves three files in `docs/scenarios/`: `<name>-summary.md` (readable), `<name>-audit.json` (the full
 hash-chained trail) and `<name>-metrics.json`.
 
-- **Deterministic on purpose:** a `StepClock` moves one second each time it is read, so timestamps and
+- **Deterministic on purpose (scenario 1):** a `StepClock` moves one second each time it is read, so timestamps and
   durations are the same every run and the saved audit hashes can be compared byte for byte. A chain
   workflow reads the clock in a fixed order. The test suite runs each scenario and compares it with the
   saved files, so a change in behavior shows up as a failing test. After an intended change, refresh the
@@ -465,10 +465,21 @@ hash-chained trail) and `<name>-metrics.json`.
   so that one write waits for approval. Result: all six nodes succeed, 7 attempts for 6 nodes, 1 retry,
   1 recovered node, 3 policy allows and 1 approval-required write that was approved, 33 audit events with a
   verified chain.
+- **Scenario 2, brownfield (`BrownfieldScenario`):** the workspace starts with an existing service and test.
+  The first coder rewrites the service and drops the existing `resolve` method. Its node runs the existing
+  checks against its staged copy, finds the regression and fails, so the damaged file is dropped and never
+  published (each attempt stages from the latest shared files). With its one attempt used, the node falls
+  back to a careful coder that adds `clicks()` to the file as it is. A documentation node runs in parallel
+  with code, test and review on two worker threads, and the deploy node needs both branches. Result: all
+  seven nodes succeed, 8 attempts, 1 fallback attempt, 1 recovered node, 1 approved protected write, about
+  37 audit events, verified chain. The test checks the facts (the failed attempt's reason, the fallback,
+  that `resolve` is still there, that the existing test file is untouched, that deploy starts after review
+  and docs) over ten repeated runs, not the bytes: with two threads the event order, and so the hash chain,
+  differs between runs. The saved files are one sample run.
 - **Limits:** the timings are from the stepping clock, not wall time, and the agents are stubs, so the
-  scenarios show the orchestration and its safeguards, not the quality of real model output. They are
-  chains so that the saved trail is reproducible; parallel branches are covered by the coordinator tests,
-  where event order does not have to be fixed.
+  scenarios show the orchestration and its safeguards, not the quality of real model output. The
+  regression check is a stand-in for running the project's own tests. Scenario 1 is a chain so that its
+  saved trail is reproducible byte for byte; scenario 2 has a parallel branch and is checked by facts.
 
 ## 21. Status
 
@@ -485,6 +496,8 @@ hash-chained trail) and `<name>-metrics.json`.
 - Done: re-planning when an input artifact changes (section 18).
 - Done: the stub agents, a failure-injecting wrapper and the model-agent seam (section 19).
 - Done: the scenario runner and scenario 1, greenfield (section 20).
-- Next: scenario 2 (brownfield, with a regression and a rollback) and scenario 3 (ambiguous, with a re-plan).
+- Done: scenario 2, brownfield, with a regression caught before publish, a fallback and a parallel branch
+  (section 20).
+- Next: scenario 3 (ambiguous, with a re-plan and a change request).
 - Planned:
   agents, the three scenarios, and the final documents.

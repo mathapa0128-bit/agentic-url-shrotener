@@ -254,3 +254,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   claimed the coder's first attempt had its files discarded, but that attempt failed before writing
   anything; Claude caught it when reading the generated summary and fixed the sentence.
 
+- 2026-12-09: Built the second scenario, brownfield. Claude designed and implemented it directly. The workspace
+  starts with an existing service and test, and the task is to add click counting without breaking what is
+  there. The first coder rewrites the file and drops `resolve`; its node runs the existing checks on its
+  staged copy, fails, and the staged file is thrown away, so the bad version never reaches the shared
+  workspace. A careful fallback coder then edits the file in place. A docs node runs in parallel and the
+  release waits for both branches. Decision I agree with: the regression check lives inside the node, because
+  a separate failing test node would only fail after the bad code was already published. Claude found that
+  two worker threads give a different hash chain on nearly every run (20 different head hashes in 40 runs),
+  so this scenario's test checks facts and ordering over repeated runs instead of comparing bytes. Honest
+  limit: the regression check is a stand-in for running real tests.
