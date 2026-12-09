@@ -73,3 +73,9 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   audit trail, so the constructor now verifies the hash against the content; Artifact.of threw NPE where
   the constructor threw IAE for null content (made consistent). Added tests for self-loop, cycle in a
   larger graph, determinism, immutability and hash tampering.
+
+- 2026-12-08: Had Copilot generate NodeStateMachine and its test from my transition table. Accepted:
+  independent expected-pairs set in the test (24 legal pairs, all 100 combinations checked), immutable
+  map and inner sets, utility class with private constructor. Found: isAllowed/allowedFrom/isTerminal
+  gave a confusing NPE on null input (EnumMap.get (null) returns null), so they now fail fast with a
+  clear message, with a test.
