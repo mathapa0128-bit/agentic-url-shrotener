@@ -56,11 +56,11 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
 - 2026-12-08: Reviewed Copilot's analytics code. Accepted: atomic UPDATE for click count, event-driven
   async recording with a bounded executor (drop-and-log), V2 migration, Boot 4 imports. Found: one
   never ().save verification in ShortUrlServiceTest that I'd missed earlier and was still vacuous (fixed to
-  saveAndFlush); ShortUrlService.resolve read the clock twice (now once). Existing service tests needed
-  the new constructor args after ShortUrlService gained the event publisher and ClickEventRepository.
-  Noted: ClickRecorder injects itself via @Lazy so recordClick runs through the transactional proxy (self-invocation
-  would bypass @Transactional). Smoke-tested against the running app: 3 redirects, then
-  /stats showed totalClicks 3.
+  saveAndFlush); ShortUrlService.resolve read the clock twice (now once). Existing service
+  tests needed the new constructor args after ShortUrlService gained the event publisher and
+  ClickEventRepository. Noted: ClickRecorder injects itself via @Lazy so recordClick runs through the
+  transactional proxy (self-invocation would bypass @Transactional). Smoke-tested against the running
+  app: 3 redirects, then /stats showed totalClicks 3.
 
 - 2026-12-08: Had Copilot write ShortUrlEndToEndTest (create -> 3 redirects -> stats via Awaitility ->
   delete -> 404, plus duplicate alias -> 409). Verified: no mocks, no Thread.sleep, Boot 4 import
@@ -79,3 +79,11 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   map and inner sets, utility class with private constructor. Found: isAllowed/allowedFrom/isTerminal
   gave a confusing NPE on null input (EnumMap.get (null) returns null), so they now fail fast with a
   clear message, with a test.
+
+- 2026-12-08: Had Copilot generate WorkflowRun, Agent, AgentInput, AgentResult and tests. Accepted:
+  all WorkflowRun methods synchronized, rejected transitions leave state unchanged, defensive copies in
+  the records. Found: readyNodes () then transition () is a check-then-act race for the engine (second
+  caller gets an exception), so I added an atomic claimReadyNodes (); the generated "exactly once"
+  concurrency test was vacuous (counted D in a list that can't hold duplicates), so I replaced it with
+  a test where exactly one thread must claim the join node, repeated 100 times. Added missing tests for
+  AgentInput and AgentResult.

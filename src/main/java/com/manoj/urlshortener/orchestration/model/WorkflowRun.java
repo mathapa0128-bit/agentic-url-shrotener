@@ -1,0 +1,96 @@
+package com.manoj.urlshortener.orchestration.model;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Tracks the live {@link NodeState} of every node in a {@link WorkflowDefinition} as a
+ * workflow executes. All reads and writes are synchronized so this class can be shared
+ * safely across the threads driving different nodes of the same run.
+ */
+public final class WorkflowRun {
+
+	private final WorkflowDefinition definition;
+	private final Map<String, NodeState> states;
+
+	public WorkflowRun(WorkflowDefinition definition) {
+		if (definition == null) {
+			throw new IllegalArgumentException("definition must not be null");
+		}
+		this.definition = definition;
+		this.states = new LinkedHashMap<>();
+		for (String nodeId : definition.topologicalOrder()) {
+			this.states.put(nodeId, NodeState.PENDING);
+		}
+	}
+
+	public synchronized NodeState state(String nodeId) {
+		return requireState(nodeId);
+	}
+
+	/**
+	 * Attempts to move {@code nodeId} from its current state to {@code to}. Validates the
+	 * transition with {@link NodeStateMachine#requireAllowed(NodeState, NodeState)} before
+	 * applying it; if the transition is illegal, the node's state is left unchanged.
+	 *
+	 * @return the node's state prior to this call
+	 */
+	public synchronized NodeState transition(String nodeId, NodeState to) {
+		NodeState previous = requireState(nodeId);
+		NodeStateMachine.requireAllowed(previous, to);
+		states.put(nodeId, to);
+		return previous;
+	}
+
+	/**
+	 * Ids of nodes that are {@code PENDING} and whose direct predecessors have all
+	 * {@code SUCCEEDED}, in the workflow's topological order. This is a read-only query;
+	 * use {@link #claimReadyNodes()} to dispatch work.
+	 */
+	public synchronized List<String> readyNodes() {
+		List<String> ready = new ArrayList<>();
+		for (String nodeId : definition.topologicalOrder()) {
+			if (states.get(nodeId) != NodeState.PENDING) {
+				continue;
+			}
+			boolean allPredecessorsSucceeded = definition.predecessors(nodeId).stream()
+					.allMatch(predecessorId -> states.get(predecessorId) == NodeState.SUCCEEDED);
+			if (allPredecessorsSucceeded) {
+				ready.add(nodeId);
+			}
+		}
+		return ready;
+	}
+
+	/**
+	 * Atomically finds every ready node and moves it to {@code READY}, returning the ids
+	 * this call claimed. Concurrent callers receive disjoint sets, so each node is
+	 * dispatched exactly once.
+	 */
+	public synchronized List<String> claimReadyNodes() {
+		List<String> claimed = readyNodes();
+		for (String nodeId : claimed) {
+			transition(nodeId, NodeState.READY);
+		}
+		return claimed;
+	}
+
+	public synchronized Map<String, NodeState> snapshot() {
+		return Collections.unmodifiableMap(new LinkedHashMap<>(states));
+	}
+
+	public synchronized boolean isComplete() {
+		return states.values().stream().allMatch(state -> state == NodeState.SUCCEEDED || state == NodeState.SKIPPED);
+	}
+
+	private NodeState requireState(String nodeId) {
+		NodeState state = states.get(nodeId);
+		if (state == null) {
+			throw new IllegalArgumentException("Unknown node id: " + nodeId);
+		}
+		return state;
+	}
+}
