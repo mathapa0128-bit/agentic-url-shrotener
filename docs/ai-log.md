@@ -87,3 +87,11 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   concurrency test was vacuous (counted D in a list that can't hold duplicates), so I replaced it with
   a test where exactly one thread must claim the join node, repeated 100 times. Added missing tests for
   AgentInput and AgentResult.
+
+- 2026-12-08: Had Copilot generate NodeExecutor (gates, retry/backoff, fallback, stop checks) with its
+  records and a test. Accepted: attempt counts, no sleep after the last attempt, fallback with no backoff,
+  interrupt flag restored, only RuntimeException caught. Found: an entry gate that throws left the node
+  stuck in READY with an exception escaping (now treated as a failed gate and SKIPPED); a null agent
+  result produced an accidental failure reason; arguments were not validated up front. Design
+  correction: backoff blocks the worker thread, and safe-stop must be cooperative (the executor moves
+  its own node) or a forced SAFE_STOPPED would make the executor's later SUCCEEDED an illegal transition.
