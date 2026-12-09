@@ -115,9 +115,10 @@ workspace rollback, run-level rollback, approvals, audit hooks.
   Nodes that already succeeded keep their state. Why: if the coordinator forced a running node to
   `SAFE_STOPPED`, the executor's later move to `SUCCEEDED` would be an illegal transition. Trade-off: an
   agent call already in progress is not interrupted, it finishes first.
-- **Failure handling (planned):** a `FAILED` node's workspace changes are restored from a snapshot (`FAILED` to
-  `ROLLED_BACK`). Today a failed node stays `FAILED`, its dependents are `SKIPPED`,
-  independent branches finish, and the run ends as failed.
+- **Failure handling:** a `FAILED` node ends `ROLLED_BACK` when the run has a workspace: its staged
+  changes were never published, so rollback is recorded as the state change (section 12). Its dependents are
+  `SKIPPED`, independent branches finish, and the run ends as failed. Without a workspace a failed node
+  stays `FAILED`.
 - **Run-level rollback (planned):** if a human rejects the release, succeeded nodes are rolled back in
   reverse topological order (`SUCCEEDED` to `ROLLED_BACK`).
 - **Approvals (planned):** no thread blocks while waiting. The decision arrives as an event: approve
@@ -254,8 +255,18 @@ coordinator (see section 9).
   the workspace. This is the first guardrail; the policy engine adds the rest.
 - **Size limits:** a maximum file count and file length stop a runaway agent from filling memory.
   Overwriting an existing file is allowed at the file limit.
-- **Not yet connected:** nothing takes snapshots or rolls back automatically yet. The engine will
-  snapshot before a node runs and restore on failure, once the policy engine decides what a write may do.
+- **Node rollback uses staging, not snapshots:** restoring the whole workspace to a snapshot would also
+  undo a parallel sibling's good work. So each node gets its own staged copy (`NodeWorkspaceSession`):
+  every attempt starts from the latest shared files, the agent writes only to the copy through
+  `AgentWorkspace` (policy-checked), and success publishes just the difference. Failure drops the copy, so a
+  failed node leaves no trace and retries start clean. Snapshots remain for run-level rollback.
+- **Publishing is all or nothing, with conflict detection:** `commit` checks that every touched file is still
+  exactly as it was when the node started (and that limits hold) before applying anything. If two parallel
+  nodes change the same file, the second to publish gets a conflict, which fails that attempt and is
+  retried from the new shared state; if retries run out the node ends `ROLLED_BACK` with the reason
+  `workspace conflict`. The exit gate runs before publishing, so a rejected result is never published.
+- **Not yet done:** run-level rollback (rolling succeeded nodes back after a human rejects) and an audit
+  event for the publish itself; today the audit trail shows the node transitions and policy decisions.
 
 ## 13. Policy engine
 
@@ -277,8 +288,9 @@ coordinator (see section 9).
 - **Limits:** the secret scan is a pattern list (cloud keys, private keys, GitHub tokens, quoted or
   config-file passwords), so it misses anything that does not look like those. The dependency rule
   denies a pom it cannot fully parse instead of guessing.
-- **Not yet connected:** approvals have no REST endpoint yet, and the executor does not yet use the
-  guarded workspace or snapshots.
+- **Connected:** agents write only through `AgentWorkspace`, which wraps `GuardedWorkspace` on the node's
+  staged copy, and every decision is audited under the node. Approval-required changes are not applied yet:
+  approvals have no REST endpoint, so for now the agent just gets the decision back.
 
 ## 14. Status
 
@@ -286,9 +298,9 @@ coordinator (see section 9).
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
   breaker, kill switch), and the audit log (event, hash chain, in-memory log, JSON export) wired into
   `WorkflowRun` and the coordinator, with the head hash in the run report.
-- Done (not yet connected): the workspace with snapshots and rollback (section 12).
-- Done (not yet connected): the policy engine and `GuardedWorkspace` (section 13).
-- Next: use them from the executor (snapshot before a node runs, roll back on failure), and add the
-  approval step for changes that require one.
+- Done: the workspace and per-node staging with rollback (section 12), and the policy engine used by every
+  agent write (section 13), both wired into the executor and coordinator.
+- Next: approvals (the `AWAITING_APPROVAL` state, the REST endpoints and a timeout), which also resolve
+  changes that policy marks as needing approval.
 - Planned: approvals and REST API, metrics, re-plan,
   agents, the three scenarios, and the final documents.

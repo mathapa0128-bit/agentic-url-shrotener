@@ -47,6 +47,56 @@ public final class Workspace {
 		this.maxFileChars = maxFileChars;
 	}
 
+	/** An independent workspace with the same limits and files, and no snapshots. */
+	public synchronized Workspace copy() {
+		Workspace copy = new Workspace(maxFiles, maxFileChars);
+		copy.files.putAll(files);
+		return copy;
+	}
+
+	/** Makes the files exactly {@code newFiles}; used to reset a staging copy before an attempt. */
+	public synchronized void replaceAll(Map<String, String> newFiles) {
+		Objects.requireNonNull(newFiles, "newFiles must not be null");
+		files.clear();
+		files.putAll(newFiles);
+	}
+
+	/**
+	 * Publishes {@code changes} made by a node that started from {@code baseline}. All or
+	 * nothing: if any touched file is not exactly as it was in the baseline (another node changed
+	 * it), or the result would exceed a limit, a {@link WorkspaceConflictException} is thrown and
+	 * nothing is applied.
+	 */
+	public synchronized void commit(Map<String, String> baseline, WorkspaceChanges changes) {
+		Objects.requireNonNull(baseline, "baseline must not be null");
+		Objects.requireNonNull(changes, "changes must not be null");
+		for (String path : changes.touchedPaths()) {
+			if (!Objects.equals(files.get(path), baseline.get(path))) {
+				throw new WorkspaceConflictException(
+						"'" + path + "' was changed by another node since this node started");
+			}
+		}
+		int count = files.size();
+		for (Map.Entry<String, String> entry : changes.upserts().entrySet()) {
+			if (entry.getValue().length() > maxFileChars) {
+				throw new WorkspaceConflictException("file '" + entry.getKey() + "' exceeds the size limit");
+			}
+			if (!files.containsKey(entry.getKey())) {
+				count++;
+			}
+		}
+		for (String path : changes.deletes()) {
+			if (files.containsKey(path)) {
+				count--;
+			}
+		}
+		if (count > maxFiles) {
+			throw new WorkspaceConflictException("publishing would exceed the limit of " + maxFiles + " files");
+		}
+		files.putAll(changes.upserts());
+		changes.deletes().forEach(files::remove);
+	}
+
 	/** Creates or replaces the file at {@code path}. */
 	public synchronized void write(String path, String content) {
 		requireValidPath(path);

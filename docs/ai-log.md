@@ -179,3 +179,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   guessing. Honest limit: the secret scan is a pattern list and will miss credentials that do not look
   like the ones it knows. I also added `Workspace.isValidPath` so the safe-path rule and the workspace
   use one definition. Not yet used by the executor, and approvals still need an API.
+
+- 2026-12-09: Connected the workspace and policy engine to the executor. Claude designed and implemented it
+  directly. The important decision: my plan was "snapshot before a node runs, restore on failure", but with
+  parallel branches sharing one workspace that would also wipe out a sibling's good work. So I switched to
+  per-node staging: each attempt starts from the latest shared files, the agent writes to its own copy,
+  success publishes only the difference, and failure drops the copy (the state becomes `ROLLED_BACK`).
+  Publishing is all-or-nothing and detects two parallel nodes changing the same file; the loser's attempt
+  fails with a workspace conflict and is retried from the new state. The check that matters here: a
+  100-round race where two nodes write the same file, always exactly one ROLLED_BACK. Kept old constructors
+  so earlier tests did not change. Not done yet: run-level rollback and an audit event for the publish.

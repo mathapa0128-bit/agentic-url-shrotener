@@ -6,6 +6,7 @@ import com.manoj.urlshortener.orchestration.agent.AgentResult;
 import com.manoj.urlshortener.orchestration.model.NodeState;
 import com.manoj.urlshortener.orchestration.model.WorkflowNode;
 import com.manoj.urlshortener.orchestration.model.WorkflowRun;
+import com.manoj.urlshortener.orchestration.workspace.WorkspaceConflictException;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -26,12 +27,20 @@ public final class NodeExecutor {
     private final Sleeper sleeper;
     private final BooleanSupplier stopRequested;
     private final Clock clock;
+    private final AttemptScope scope;
 
     public NodeExecutor(WorkflowRun run, Sleeper sleeper, BooleanSupplier stopRequested, Clock clock) {
+        this(run, sleeper, stopRequested, clock, null);
+    }
+
+    /** @param scope brackets each attempt (see {@link AttemptScope}); null means no side effects to manage */
+    public NodeExecutor(WorkflowRun run, Sleeper sleeper, BooleanSupplier stopRequested, Clock clock,
+                        AttemptScope scope) {
         this.run = Objects.requireNonNull(run, "run must not be null");
         this.sleeper = Objects.requireNonNull(sleeper, "sleeper must not be null");
         this.stopRequested = Objects.requireNonNull(stopRequested, "stopRequested must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.scope = scope;
     }
 
     public NodeOutcome execute(WorkflowNode node, AgentInput input, Agent primary, Agent fallback,
@@ -142,17 +151,25 @@ public final class NodeExecutor {
         String failureReason = null;
         boolean succeeded = false;
         try {
+            if (scope != null) {
+                scope.beginAttempt();
+            }
             result = agent.execute(input);
             if (result == null) {
                 failureReason = "agent returned no result";
             } else {
                 GateResult exitResult = exitGate.check(result);
                 if (exitResult.passed()) {
+                    if (scope != null) {
+                        scope.commit();
+                    }
                     succeeded = true;
                 } else {
                     failureReason = exitResult.reason();
                 }
             }
+        } catch (WorkspaceConflictException e) {
+            failureReason = "workspace conflict: " + describeFailure(e);
         } catch (RuntimeException e) {
             failureReason = describeFailure(e);
         }

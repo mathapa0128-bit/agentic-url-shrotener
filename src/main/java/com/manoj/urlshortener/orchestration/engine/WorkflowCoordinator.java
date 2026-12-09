@@ -192,12 +192,13 @@ public final class WorkflowCoordinator {
         NodeOutcome outcome;
         Error fatal = null;
         try {
-            outcome = runNode(run, node, input, stopRequested);
+            outcome = runNode(run, node, input, stopRequested, audit.runId());
         }
         catch (Error e) {
             fatal = e;
             outcome = failNode(run, nodeId, "worker error: " + e.getClass().getSimpleName());
         }
+        rollBackIfFailed(run, outcome);
         try {
             recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped, audit);
         }
@@ -209,15 +210,22 @@ public final class WorkflowCoordinator {
         }
     }
 
-    private NodeOutcome runNode(WorkflowRun run, WorkflowNode node, AgentInput input, BooleanSupplier stopRequested) {
+    private NodeOutcome runNode(WorkflowRun run, WorkflowNode node, AgentInput input, BooleanSupplier stopRequested,
+                                String runId) {
         String nodeId = node.id();
         try {
             Agent primary = config.agents().get(node.agentName());
             Agent fallback = node.fallbackAgentName() == null ? null : config.agents().get(node.fallbackAgentName());
             EntryGate entryGate = config.entryGates().getOrDefault(nodeId, ALWAYS_PASS_ENTRY);
             ExitGate exitGate = config.exitGates().getOrDefault(nodeId, ALWAYS_PASS_EXIT);
-            NodeExecutor executor = new NodeExecutor(run, config.sleeper(), stopRequested, config.clock());
-            return executor.execute(node, input, primary, fallback, entryGate, exitGate);
+            NodeWorkspaceSession session = null;
+            AgentInput effectiveInput = input;
+            if (config.workspace() != null) {
+                session = new NodeWorkspaceSession(config.workspace(), config.policyEngine(), runId, nodeId);
+                effectiveInput = input.withWorkspace(session.agentWorkspace());
+            }
+            NodeExecutor executor = new NodeExecutor(run, config.sleeper(), stopRequested, config.clock(), session);
+            return executor.execute(node, effectiveInput, primary, fallback, entryGate, exitGate);
         }
         catch (RuntimeException e) {
             return failNode(run, nodeId, "executor error: " + describeFailure(e));
@@ -239,6 +247,17 @@ public final class WorkflowCoordinator {
             run.transition(nodeId, NodeState.SAFE_STOPPED);
         }
         return new NodeOutcome(nodeId, NodeOutcome.Status.FAILED, null, List.of(), reason);
+    }
+
+    /**
+     * A failed node's staged workspace changes were never published, so rolling it back means
+     * recording that fact: FAILED becomes ROLLED_BACK. Only done when the run has a workspace.
+     */
+    private void rollBackIfFailed(WorkflowRun run, NodeOutcome outcome) {
+        if (config.workspace() != null && outcome.status() == NodeOutcome.Status.FAILED
+                && run.state(outcome.nodeId()) == NodeState.FAILED) {
+            run.transition(outcome.nodeId(), NodeState.ROLLED_BACK);
+        }
     }
 
     private static String describeFailure(RuntimeException e) {
@@ -302,7 +321,7 @@ public final class WorkflowCoordinator {
         if (states.containsValue(NodeState.SAFE_STOPPED)) {
             return RunStatus.SAFE_STOPPED;
         }
-        if (states.containsValue(NodeState.FAILED)) {
+        if (states.containsValue(NodeState.FAILED) || states.containsValue(NodeState.ROLLED_BACK)) {
             return RunStatus.FAILED;
         }
         if (states.values().stream().allMatch(state -> state == NodeState.SUCCEEDED)) {
@@ -329,6 +348,10 @@ public final class WorkflowCoordinator {
             this.sink = sink;
             this.runId = runId;
             this.breakerTripped = breakerTripped;
+        }
+
+        String runId() {
+            return runId;
         }
 
         boolean enabled() {
