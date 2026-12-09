@@ -274,3 +274,21 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   limit I want to be honest about: a change request does not send the run back to redo the design, it only
   steers the coder, because approval happens before a node runs. The hash chain differs between runs (5
   different head hashes in 40 runs, from thread timing), so this test checks facts over repeated runs.
+
+- 2026-12-09: Wrote the final documents: the README, an architecture overview and a page for the three scenarios,
+  and brought the design doc in line with what was built. Claude drafted them directly from the code and the saved
+  scenario output. I also had Claude add a small command-line runner so a reviewer can run all three scenarios
+  without starting the server. What was caught along the way: the first README example for the approval endpoint
+  used the wrong JSON field (`decision`, when the code reads `choice`), which Claude found by reading the request
+  class; the scenario 3 timeline printed a line ending in "for" with nothing after it, which was fixed in the report
+  writer; the design doc still described Micrometer metrics, a real model agent for requirements and run-level
+  rollback as planned, none of which exist, so those sections were rewritten; and a sentence in the scenarios page
+  claimed more than the test actually checks, so it was narrowed to match. I kept a limitations section in the
+  README and the architecture doc on purpose: stub agents, in-memory state, no run registry or authentication, and
+  rollback only per node.
+
+- 2026-12-09: Overall. The URL shortener was built earlier with Copilot. The orchestration layer was designed and
+  written with Claude directly, one slice at a time, with each slice's tests mirrored by plain-Java checks that
+  ran before I ran the real build. No real model is called anywhere: the agents are deterministic stubs, and the
+  model-backed agent is tested only with a fake client. So the scenarios show the control layer (gates, retries,
+  rollback, policy, approvals, re-planning, audit, metrics), not what a real model would produce.
