@@ -159,3 +159,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   repeated 50 times) and `WorkflowCoordinatorAuditTest` (valid chain, failure reasons, truncation
   detected through the saved head hash, no sink, bad run id, sink broken from the start and midway,
   50 parallel runs).
+
+- 2026-12-09: Built the workspace (`Workspace`, `WorkspaceSnapshot`) that agents will write into and
+  that rollback restores. Claude designed and implemented it directly (no Copilot available). Design
+  choices I want to be able to explain: whole-copy snapshots rather than diffs, because files are small
+  text and a full copy makes rollback obviously correct; path validation (no `..`, no absolute paths, no
+  backslashes) as the first guardrail so a write can never escape the workspace; size and file-count
+  limits against a runaway agent; a length-prefixed content hash so it can later trigger a re-plan.
+  The check I ran found a real bug: a blank snapshot label threw, but only after the id counter had
+  already moved on, so ids would have skipped a number. Fixed by advancing the counter only after the
+  snapshot is built, with a test. Not connected to the executor yet.

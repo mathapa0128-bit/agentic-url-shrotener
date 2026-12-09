@@ -238,12 +238,33 @@ coordinator (see section 9).
 - **Run ids:** `run(Map)` generates a UUID; `run(runId, Map)` takes one, validated against the same
   pattern as the log, so a bad id is rejected before anything runs.
 
-## 12. Status
+## 12. Workspace and snapshots
+
+- **Workspace:** the in-memory set of files the agents of one run produce, keyed by relative path. It is
+  the unit that snapshots and rollbacks apply to. All methods are synchronized so parallel branches can
+  share one workspace.
+- **Snapshot:** an immutable copy of every file plus the content hash at that moment, with ids `snap-1`,
+  `snap-2`, and so on. Rolling back replaces the files with the snapshot's, so files created since are
+  removed and changed or deleted files come back. Later snapshots are kept, so you can roll forward again.
+  Why whole-copy snapshots: files are small text, and a full copy makes rollback trivially correct.
+- **Content hash:** SHA-256 over every path and content in path order with length-prefixed fields, so
+  moving content between files changes the hash. It is what lets a re-plan notice that something changed.
+- **Path rules:** relative, `/`-separated, each segment limited to letters, digits, `.`, `_` and `-`;
+  `.` and `..` segments, absolute paths and backslashes are rejected, so a path can never point outside
+  the workspace. This is the first guardrail; the policy engine adds the rest.
+- **Size limits:** a maximum file count and file length stop a runaway agent from filling memory.
+  Overwriting an existing file is allowed at the file limit.
+- **Not yet connected:** nothing takes snapshots or rolls back automatically yet. The engine will
+  snapshot before a node runs and restore on failure, once the policy engine decides what a write may do.
+
+## 13. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
   breaker, kill switch), and the audit log (event, hash chain, in-memory log, JSON export) wired into
   `WorkflowRun` and the coordinator, with the head hash in the run report.
-- Next: the workspace and policy engine, so policy decisions and rollbacks become audit events too.
-- Planned: policy engine with snapshot rollback, approvals and REST API, metrics, re-plan,
+- Done (not yet connected): the workspace with snapshots and rollback (section 12).
+- Next: the policy engine, then using it and the workspace from the executor (snapshot before a node
+  runs, roll back on failure) so policy decisions and rollbacks become audit events too.
+- Planned: approvals and REST API, metrics, re-plan,
   agents, the three scenarios, and the final documents.
