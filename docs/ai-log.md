@@ -8,7 +8,7 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   "every public class" test rule, and added testing, persistence, and orchestration rules.
 
 - 2026-12-08: Merged new dependencies into the pom; caught and removed a leftover duplicate
-  <dependencies> block that would have broken the build.
+  `<dependencies>` block that would have broken the build.
 
 - 2026-12-08: Design decisions for ShortUrl: soft delete (keeps click history and audit trail, and a
   code can't be reused for a different URL); expiresAt nullable, null means never expires; unique
@@ -16,23 +16,23 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   redirect lookup path), validated 3-30 chars [A-Za-z0-9_-] with reserved words rejected.
 
 - 2026-12-08: Generated entity/repo/migration/tests with Copilot. Reviewed: entity had no way to
-  soft-delete (Copilot used a JPQL update in the test to work around it), so I added markDeleted ()
-  and isExpiredAt (Instant), rewrote that test, and added a test that existsByCode counts
+  soft-delete (Copilot used a JPQL update in the test to work around it), so I added `markDeleted()`
+  and `isExpiredAt(Instant)`, rewrote that test, and added a test that `existsByCode` counts
   soft-deleted codes. Deliberately did not add a click-count setter; will use an atomic UPDATE for
   analytics to avoid lost updates.
 
-- 2026-12-08: Reviewed Copilot's ShortUrlService. Found a check-then-act race in create ()
-  (existsByCode then save): two concurrent requests could both pass the check and one would hit the
-  unique index, surfacing as a 500. Fixed with saveAndFlush + translating
-  DataIntegrityViolationException (alias -> AliasAlreadyTakenException, generated code ->
-  CodeGenerationException). For generated codes I chose "client retries" over in-transaction retry:
+- 2026-12-08: Reviewed Copilot's `ShortUrlService`. Found a check-then-act race in `create()`
+  (`existsByCode` then save): two concurrent requests could both pass the check and one would hit the
+  unique index, surfacing as a 500. Fixed with `saveAndFlush` + translating
+  `DataIntegrityViolationException` (alias -> `AliasAlreadyTakenException`, generated code ->
+  `CodeGenerationException`). For generated codes I chose "client retries" over in-transaction retry:
   collision odds are negligible with 62^7 codes, and a failed flush marks the transaction
   rollback-only.
 
-- 2026-12-08: After the saveAndFlush change, 3 tests failed with NPE because they still stubbed
-  save (). I fixed them in two passes (missed two on the first pass), then searched the test file
-  for ".save (" to confirm no leftovers. Updated the never ().save verifications, which would have
-  passed vacuously. Added two tests for the concurrent-insert translation and a ShortUrlTest
+- 2026-12-08: After the `saveAndFlush` change, 3 tests failed with NPE because they still stubbed
+  `save()`. I fixed them in two passes (missed two on the first pass), then searched the test file
+  for `".save("` to confirm no leftovers. Updated the `never().save` verifications, which would have
+  passed vacuously. Added two tests for the concurrent-insert translation and a `ShortUrlTest`
   covering the expiry boundary (expired exactly at expiresAt). Final: all tests green.
 
 - 2026-12-08: API decisions: 302 (not 301) for redirects so browsers don't cache them, which would
@@ -42,11 +42,11 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
 
 - 2026-12-08: Reviewed Copilot's controller/handler. Boot 4 imports were correct. Found: the
   catch-all Exception handler would turn Spring's own 404/405 into 500s; fixed by delegating
-  ErrorResponse exceptions to their own status, with two tests. Smoke-tested create -> redirect
+  `ErrorResponse` exceptions to their own status, with two tests. Smoke-tested create -> redirect
   against the running app.
 
-- 2026-12-08: Analytics decisions: click count incremented with an atomic UPDATE (click_count = click_count + 1) instead
-  of read-modify-write, so concurrent redirects can't lose
+- 2026-12-08: Analytics decisions: click count incremented with an atomic UPDATE (`click_count = click_count + 1`)
+  instead of read-modify-write, so concurrent redirects can't lose
   updates. Recording is async via an application event and a bounded executor (queue 1000,
   drop-and-log when full), so redirects stay fast and a recording failure never fails the redirect.
   Trade-off: counting is at-most-once (clicks can be lost on a crash or overflow); a durable
@@ -55,43 +55,60 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
 
 - 2026-12-08: Reviewed Copilot's analytics code. Accepted: atomic UPDATE for click count, event-driven
   async recording with a bounded executor (drop-and-log), V2 migration, Boot 4 imports. Found: one
-  never ().save verification in ShortUrlServiceTest that I'd missed earlier and was still vacuous (fixed to
-  saveAndFlush); ShortUrlService.resolve read the clock twice (now once). Existing service
-  tests needed the new constructor args after ShortUrlService gained the event publisher and
-  ClickEventRepository. Noted: ClickRecorder injects itself via @Lazy so recordClick runs through the
-  transactional proxy (self-invocation would bypass @Transactional). Smoke-tested against the running
-  app: 3 redirects, then /stats showed totalClicks 3.
+  `never().save` verification in `ShortUrlServiceTest` that I'd missed earlier and was still vacuous (fixed to
+  `saveAndFlush`); `ShortUrlService.resolve` read the clock twice (now once). Existing
+  service tests needed the new constructor args after `ShortUrlService` gained the event publisher and
+  `ClickEventRepository`. Noted: `ClickRecorder` injects itself via `@Lazy` so `recordClick` runs
+  through the transactional proxy (self-invocation would bypass `@Transactional`). Smoke-tested
+  against the running app: 3 redirects, then /stats showed totalClicks 3.
 
-- 2026-12-08: Had Copilot write ShortUrlEndToEndTest (create -> 3 redirects -> stats via Awaitility ->
-  delete -> 404, plus duplicate alias -> 409). Verified: no mocks, no Thread.sleep, Boot 4 import
+- 2026-12-08: Had Copilot write `ShortUrlEndToEndTest` (create -> 3 redirects -> stats via Awaitility
+  -> delete -> 404, plus duplicate alias -> 409). Verified: no mocks, no Thread.sleep, Boot 4 import
   package confirmed by Copilot via jar inspection. No changes needed.
 
 - 2026-12-08: Orchestrator design decisions (see docs/orchestrator-design.md). Had Copilot generate the
-  pure model (NodeState, RetryPolicy, WorkflowNode, WorkflowDefinition, Artifact) with tests. Accepted:
-  in-degree cycle detection (catches self-loops), deterministic ordering via sorted ids, immutable
-  collections. Found: Artifact accepted any contentHash, which would undermine change detection and the
-  audit trail, so the constructor now verifies the hash against the content; Artifact.of threw NPE where
-  the constructor threw IAE for null content (made consistent). Added tests for self-loop, cycle in a
-  larger graph, determinism, immutability and hash tampering.
+  pure model (`NodeState`, `RetryPolicy`, `WorkflowNode`, `WorkflowDefinition`, `Artifact`) with tests.
+  Accepted: in-degree cycle detection (catches self-loops), deterministic ordering via sorted ids,
+  immutable collections. Found: `Artifact` accepted any contentHash, which would undermine change
+  detection and the audit trail, so the constructor now verifies the hash against the content;
+  `Artifact.of` threw NPE where the constructor threw IAE for null content (made consistent). Added
+  tests for self-loop, cycle in a larger graph, determinism, immutability and hash tampering.
 
-- 2026-12-08: Had Copilot generate NodeStateMachine and its test from my transition table. Accepted:
+- 2026-12-08: Had Copilot generate `NodeStateMachine` and its test from my transition table. Accepted:
   independent expected-pairs set in the test (24 legal pairs, all 100 combinations checked), immutable
-  map and inner sets, utility class with private constructor. Found: isAllowed/allowedFrom/isTerminal
-  gave a confusing NPE on null input (EnumMap.get (null) returns null), so they now fail fast with a
-  clear message, with a test.
+  map and inner sets, utility class with private constructor. Found: `isAllowed`, `allowedFrom` and
+  `isTerminal` gave a confusing NPE on null input (`EnumMap.get(null)` returns null), so they now fail
+  fast with a clear message, with a test.
 
-- 2026-12-08: Had Copilot generate WorkflowRun, Agent, AgentInput, AgentResult and tests. Accepted:
-  all WorkflowRun methods synchronized, rejected transitions leave state unchanged, defensive copies in
-  the records. Found: readyNodes () then transition () is a check-then-act race for the engine (second
-  caller gets an exception), so I added an atomic claimReadyNodes (); the generated "exactly once"
-  concurrency test was vacuous (counted D in a list that can't hold duplicates), so I replaced it with
-  a test where exactly one thread must claim the join node, repeated 100 times. Added missing tests for
-  AgentInput and AgentResult.
+- 2026-12-08: Had Copilot generate `WorkflowRun`, `Agent`, `AgentInput`, `AgentResult` and tests.
+  Accepted: all `WorkflowRun` methods synchronized, rejected transitions leave state unchanged,
+  defensive copies in the records. Found: `readyNodes()` then `transition()` is a check-then-act race
+  for the engine (second caller gets an exception), so I added an atomic `claimReadyNodes()`; the
+  generated "exactly once" concurrency test was vacuous (counted D in a list that can't hold
+  duplicates), so I replaced it with a test where exactly one thread must claim the join node,
+  repeated 100 times. Added missing tests for `AgentInput` and `AgentResult`.
 
-- 2026-12-08: Had Copilot generate NodeExecutor (gates, retry/backoff, fallback, stop checks) with its
-  records and a test. Accepted: attempt counts, no sleep after the last attempt, fallback with no backoff,
-  interrupt flag restored, only RuntimeException caught. Found: an entry gate that throws left the node
-  stuck in READY with an exception escaping (now treated as a failed gate and SKIPPED); a null agent
-  result produced an accidental failure reason; arguments were not validated up front. Design
-  correction: backoff blocks the worker thread, and safe-stop must be cooperative (the executor moves
-  its own node) or a forced SAFE_STOPPED would make the executor's later SUCCEEDED an illegal transition.
+- 2026-12-08: Had Copilot generate `NodeExecutor` (gates, retry/backoff, fallback, stop checks) with
+  its records and a test. Accepted: attempt counts, no sleep after the last attempt, fallback with no
+  backoff, interrupt flag restored, only `RuntimeException` caught. Found: an entry gate that throws
+  left the node stuck in READY with an exception escaping (now treated as a failed gate and SKIPPED);
+  a null agent result produced an accidental failure reason; arguments were not validated up front.
+  Design correction: backoff blocks the worker thread, and safe-stop must be cooperative (the executor
+  moves its own node) or a forced SAFE_STOPPED would make the executor's later SUCCEEDED an illegal
+  transition.
+
+- 2026-12-08: Had Copilot generate `WorkflowCoordinator`, `CoordinatorConfig`, `RunReport`,
+  `RunStatus` and tests. Accepted: worker-side bookkeeping so a constrained pool sees a tripped
+  breaker, cooperative stop, cascade-skip of descendants. Found: (1) two failing branches sharing a
+  descendant could both try to skip it (`state()` then `transition()` is check-then-act); the loser
+  threw inside the worker before it signalled completion, so the coordinator would wait forever.
+  Fixed with an atomic `WorkflowRun.skipIfPending` and by signalling completion in a `finally`. (2) A pool that rejected
+  a task also left the coordinator waiting; the node now becomes SAFE_STOPPED
+  and the breaker trips. (3) A node's state becomes SUCCEEDED before its outcome is stored, so a join
+  node could be dispatched with a predecessor's artifacts missing; nodes are now claimed only after
+  their predecessors' outcomes are recorded. (4) Status said SAFE_STOPPED when the breaker tripped
+  with nothing left to stop, and could say SUCCEEDED with unfinished nodes; it is now derived from the
+  final node states. (5) While writing a test for an `Error` escaping an agent I found that the first
+  fix left the node in RUNNING forever and its descendants PENDING; the worker now marks the node
+  FAILED, signals completion, then rethrows. Report maps are ordered so saved runs are deterministic.
+  Added repeated concurrency tests with timeouts.

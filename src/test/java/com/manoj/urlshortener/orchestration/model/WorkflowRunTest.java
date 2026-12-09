@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -135,6 +136,51 @@ class WorkflowRunTest {
 		assertThat(run.claimReadyNodes()).containsExactly("A");
 		assertThat(run.state("A")).isEqualTo(NodeState.READY);
 		assertThat(run.claimReadyNodes()).isEmpty();
+	}
+
+	@Test
+	void claimReadyNodesWithPredicateLeavesIneligibleNodesPending() {
+		succeed(run, "A");
+
+		assertThat(run.claimReadyNodes(id -> id.equals("B"))).containsExactly("B");
+		assertThat(run.state("C")).isEqualTo(NodeState.PENDING);
+		assertThat(run.claimReadyNodes()).containsExactly("C");
+	}
+
+	@Test
+	void skipIfPendingSkipsOnceAndReportsWhetherItSkipped() {
+		assertThat(run.skipIfPending("D")).isTrue();
+		assertThat(run.state("D")).isEqualTo(NodeState.SKIPPED);
+		assertThat(run.skipIfPending("D")).isFalse();
+	}
+
+	@Test
+	void skipIfPendingLeavesNonPendingNodesUntouched() {
+		run.transition("A", NodeState.READY);
+
+		assertThat(run.skipIfPending("A")).isFalse();
+		assertThat(run.state("A")).isEqualTo(NodeState.READY);
+	}
+
+	@RepeatedTest(100)
+	void concurrentSkipIfPendingLetsExactlyOneCallerWin() throws Exception {
+		CountDownLatch startLatch = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Callable<Boolean> task = () -> {
+				await(startLatch);
+				return run.skipIfPending("D");
+			};
+			Future<Boolean> first = executor.submit(task);
+			Future<Boolean> second = executor.submit(task);
+			startLatch.countDown();
+
+			assertThat(List.of(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS)))
+					.containsExactlyInAnyOrder(true, false);
+		}
+		finally {
+			executor.shutdownNow();
+		}
 	}
 
 	@RepeatedTest(100)

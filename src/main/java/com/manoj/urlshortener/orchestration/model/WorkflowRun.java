@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Tracks the live {@link NodeState} of every node in a {@link WorkflowDefinition} as a
@@ -71,11 +72,36 @@ public final class WorkflowRun {
 	 * dispatched exactly once.
 	 */
 	public synchronized List<String> claimReadyNodes() {
-		List<String> claimed = readyNodes();
-		for (String nodeId : claimed) {
-			transition(nodeId, NodeState.READY);
+		return claimReadyNodes(nodeId -> true);
+	}
+
+	/**
+	 * Like {@link #claimReadyNodes()}, but only claims ready nodes the caller says are
+	 * eligible; the others stay {@code PENDING} and are offered again on the next call.
+	 */
+	public synchronized List<String> claimReadyNodes(Predicate<String> eligible) {
+		List<String> claimed = new ArrayList<>();
+		for (String nodeId : readyNodes()) {
+			if (eligible.test(nodeId)) {
+				transition(nodeId, NodeState.READY);
+				claimed.add(nodeId);
+			}
 		}
 		return claimed;
+	}
+
+	/**
+	 * Atomically moves the node to {@code SKIPPED} if (and only if) it is still
+	 * {@code PENDING}.
+	 *
+	 * @return true if this call skipped it
+	 */
+	public synchronized boolean skipIfPending(String nodeId) {
+		if (requireState(nodeId) != NodeState.PENDING) {
+			return false;
+		}
+		transition(nodeId, NodeState.SKIPPED);
+		return true;
 	}
 
 	public synchronized Map<String, NodeState> snapshot() {

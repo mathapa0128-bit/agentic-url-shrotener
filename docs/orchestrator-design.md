@@ -74,21 +74,31 @@ which is the re-plan path, so every re-execution is an explicit, auditable event
   different threads and two joins must not both see themselves as ready.
 - **`readyNodes()`** is a read-only query: nodes that are `PENDING` with every predecessor `SUCCEEDED`.
 - **`claimReadyNodes()`** atomically finds the ready nodes and moves them to `READY`, so concurrent
-  callers get disjoint sets and each node is dispatched exactly once.
+  callers get disjoint sets and each node is dispatched exactly once. An overload takes a predicate, so
+  the coordinator can hold back nodes that are ready but not yet eligible; they stay `PENDING` and are
+  offered again on the next call.
+- **`skipIfPending(nodeId)`** atomically moves a node to `SKIPPED` only if it is still `PENDING`, and
+  says whether it did. Two failing branches that share a descendant therefore cannot both try to skip
+  it.
 - **Agent contract:** `Agent.execute(AgentInput)` returns an `AgentResult` (output artifacts plus a
   rationale). Agents never touch run state; only the engine does, so autonomy has a single chokepoint.
 
-## 7. Execution engine (planned)
+## 7. Execution engine
+
+Built: who changes state, scheduling, gates, retries, fallback, cascade-skip, safe-stop. Planned:
+workspace rollback, run-level rollback, approvals, audit hooks.
 
 - **Who changes state:** the node executor makes a node's own lifecycle transitions (`READY` to
   `RUNNING`, `RETRYING`, `SUCCEEDED`, `FAILED`). The coordinator makes decisions that span nodes:
   which nodes to dispatch, `SKIPPED` for dependents of a failed node, and `ROLLED_BACK`. This is safe
   because `WorkflowRun` is synchronized and rejects illegal moves. Trade-off: state changes come from
   two places, but each place only touches what it owns.
-- **Scheduling:** one coordinator thread decides what runs next. Worker threads only run agents and
-  report completion to a queue. Why: scheduling decisions happen in one place, which is easier to test
-  and reason about. Trade-off: the coordinator is a single point of throughput, which is fine at this
-  scale.
+- **Scheduling:** one coordinator thread decides what runs next: it claims ready nodes and hands each
+  to a worker. A worker runs one node and, right after the node ends, records its outcome (failure
+  counting, circuit breaker, skipping descendants) before signalling completion. Why: a constrained
+  pool then sees a tripped breaker before it starts the next queued node. Trade-off: bookkeeping runs
+  on several threads, so it relies on the synchronized run state and atomic operations such as
+  `skipIfPending`.
 - **Gates:** an entry gate is checked before a node moves to `RUNNING`, and an exit gate after the agent
   returns, before `SUCCEEDED`. A failed exit gate counts as a failed attempt. A failed entry gate (or an
   entry gate that throws) moves the node `READY` to `SKIPPED`: the agent never ran, so there is nothing
@@ -99,51 +109,80 @@ which is the re-plan path, so every re-execution is an explicit, auditable event
   worker thread.
 - **Fallback:** when retries are exhausted and a fallback agent is configured, it gets exactly one extra
   attempt with no backoff. If that fails, the node goes to `FAILED`. Fallback use is recorded.
-- **Failure handling:** a `FAILED` node's workspace changes are restored from a snapshot (`FAILED` to
-  `ROLLED_BACK`), its dependents are `SKIPPED`, independent branches finish, and the run ends as failed.
-- **Run-level rollback:** if a human rejects the release, succeeded nodes are rolled back in reverse
-  topological order (`SUCCEEDED` to `ROLLED_BACK`).
 - **Safe-stop is cooperative:** a kill switch, plus a circuit breaker that trips after N consecutive
   failures, sets a stop flag. Each executor checks the flag before every attempt and moves its own node
   to `SAFE_STOPPED`; the coordinator moves only nodes it has not dispatched yet and stops dispatching.
   Nodes that already succeeded keep their state. Why: if the coordinator forced a running node to
   `SAFE_STOPPED`, the executor's later move to `SUCCEEDED` would be an illegal transition. Trade-off: an
   agent call already in progress is not interrupted, it finishes first.
-- **Approvals:** no thread blocks while waiting. The decision arrives as an event: approve moves the
-  node to `RUNNING`, reject moves it to `FAILED`, and changes-requested moves it back to `PENDING` with
-  the feedback as an artifact (the re-plan path). Open point: an approved node arrives in `RUNNING`, not
-  `READY`, so the executor will need to accept either starting state when approvals are added.
-- **Audit:** the engine reports every transition and decision to an `AuditSink` interface. It is
-  implemented after the engine, in memory first, so the engine can be built and tested without it.
+- **Failure handling (planned):** a `FAILED` node's workspace changes are restored from a snapshot (`FAILED` to
+  `ROLLED_BACK`). Today a failed node stays `FAILED`, its dependents are `SKIPPED`,
+  independent branches finish, and the run ends as failed.
+- **Run-level rollback (planned):** if a human rejects the release, succeeded nodes are rolled back in
+  reverse topological order (`SUCCEEDED` to `ROLLED_BACK`).
+- **Approvals (planned):** no thread blocks while waiting. The decision arrives as an event: approve
+  moves the node to `RUNNING`, reject moves it to `FAILED`, and changes-requested moves it back to
+  `PENDING` with the feedback as an artifact (the re-plan path). Open point: an approved node arrives in
+  `RUNNING`, not `READY`, so the executor will need to accept either starting state.
+- **Audit (planned):** the engine reports every transition and decision to an `AuditSink` interface. It
+  is implemented after the engine, in memory first, so the engine can be built and tested without it.
 
 ## 8. Node executor behavior
 
 The executor runs one node from `READY` to a final state. It is single-threaded and uses an injected
 sleeper, clock and stop flag, so every path is testable without real waiting.
 
-| Situation | Transitions | Outcome |
-|---|---|---|
-| Stop requested before starting | `READY` to `SAFE_STOPPED` | `SAFE_STOPPED`, agent never called |
-| Entry gate fails or throws | `READY` to `SKIPPED` | `SKIPPED`, agent never called, reason recorded |
-| Attempt succeeds and exit gate passes | `RUNNING` to `SUCCEEDED` | `SUCCEEDED` |
-| Attempt throws or exit gate fails, attempts remain | `RUNNING` to `RETRYING`, wait, `RETRYING` to `RUNNING` | next attempt |
-| Primary attempts exhausted, fallback exists | `RUNNING` to `RETRYING` to `RUNNING` | one fallback attempt, no wait |
-| Final attempt fails (no fallback, or fallback failed) | `RUNNING` to `FAILED` | `FAILED` |
-| Stop requested between attempts | `RUNNING` or `RETRYING` to `SAFE_STOPPED` | `SAFE_STOPPED`, no further attempts |
-| Interrupted during the backoff wait | `RETRYING` to `FAILED` | `FAILED`, reason "interrupted", interrupt flag restored |
+| Situation                                             | Transitions                                            | Outcome                                                 |
+|-------------------------------------------------------|--------------------------------------------------------|---------------------------------------------------------|
+| Stop requested before starting                        | `READY` to `SAFE_STOPPED`                              | `SAFE_STOPPED`, agent never called                      |
+| Entry gate fails or throws                            | `READY` to `SKIPPED`                                   | `SKIPPED`, agent never called, reason recorded          |
+| Attempt succeeds and exit gate passes                 | `RUNNING` to `SUCCEEDED`                               | `SUCCEEDED`                                             |
+| Attempt throws or exit gate fails, attempts remain    | `RUNNING` to `RETRYING`, wait, `RETRYING` to `RUNNING` | next attempt                                            |
+| Primary attempts exhausted, fallback exists           | `RUNNING` to `RETRYING` to `RUNNING`                   | one fallback attempt, no wait                           |
+| Final attempt fails (no fallback, or fallback failed) | `RUNNING` to `FAILED`                                  | `FAILED`                                                |
+| Stop requested between attempts                       | `RUNNING` or `RETRYING` to `SAFE_STOPPED`              | `SAFE_STOPPED`, no further attempts                     |
+| Interrupted during the backoff wait                   | `RETRYING` to `FAILED`                                 | `FAILED`, reason "interrupted", interrupt flag restored |
 
 Every attempt is recorded (attempt number, agent name, whether it was the fallback, result, failure
 reason, start and end time), so the audit trail can show exactly what was tried and why it ended.
-Only `RuntimeException` counts as an agent failure; JVM errors propagate.
+Only `RuntimeException` counts as an agent failure inside the executor; JVM errors propagate to the
+coordinator (see section 9).
 
-## 9. Status
+## 9. Coordinator
 
-- Done: workflow model (`NodeState`, `RetryPolicy`, `WorkflowNode`, `WorkflowDefinition` with cycle
-  detection, `Artifact` with verified content hash), the node state machine with enforced transitions,
-  `WorkflowRun` (live run state with atomic claiming) and the agent contract.
-- In progress: node executor (code generated, review and tests).
-- Planned: coordinator (parallel dispatch, joins, skipping dependents of failed nodes), approval
-  service, policy engine, audit log, metrics, re-plan, agents, and the three scenarios.
+- **Entry point:** `WorkflowCoordinator.run(initialArtifacts)` creates a fresh `WorkflowRun`, drives it
+  to a final state on the calling thread, and returns a `RunReport` (status, final node states,
+  per-node outcomes, produced artifacts), with maps in topological order so saved runs are
+  deterministic.
+- **Loop:** claim ready nodes atomically, hand each to the worker pool (one `NodeExecutor` per node),
+  block until a worker signals completion, repeat until nothing is running and nothing can be claimed.
+- **Bookkeeping on the worker:** right after its node ends, the worker records the outcome, counts
+  failures, trips the breaker and skips descendants, then signals completion. Trade-off: this runs on
+  several threads, so it depends on atomic operations (`claimReadyNodes`, `skipIfPending`).
+- **Completion is always signalled:** the worker signals from a `finally`, and a pool that rejects a
+  task is handled by moving that node to `SAFE_STOPPED` and tripping the breaker. Why: one unexpected
+  failure would otherwise leave the coordinator waiting forever.
+- **Node inputs:** the initial artifacts plus the outputs of the node's direct predecessors. A node is
+  claimed only once its predecessors' outcomes are recorded, because a node's state becomes `SUCCEEDED`
+  slightly before its outcome is stored and claiming in that gap would hand the next node incomplete
+  inputs. Trade-off: a node cannot see its grandparents' outputs unless a predecessor passes them on.
+- **Failure containment:** when a node ends `FAILED` or is skipped by its entry gate, every `PENDING`
+  descendant is moved to `SKIPPED`. Independent branches keep running.
+- **Circuit breaker:** after N consecutive `FAILED` outcomes (any success resets the count) the breaker
+  trips. The external kill switch has the same effect. After a stop, nothing new is claimed, in-flight
+  nodes finish through the executor's own stop checks, and remaining `PENDING` nodes become
+  `SAFE_STOPPED`.
+- **Run status, in this precedence:** `SAFE_STOPPED` if any node was stopped, else `FAILED` if any node
+  failed, else `SUCCEEDED` if every node succeeded, else `INCOMPLETE` (nodes skipped by a gate or by
+  cascade, or left unfinished). A breaker that trips with nothing left to stop reports `FAILED`, and a
+  kill switch flipped after everything succeeded still reports `SUCCEEDED`.
+- **Unexpected worker errors:** an exception escaping the executor becomes a `FAILED` outcome; the node
+  is moved to `FAILED` if the state machine allows it, otherwise to `SAFE_STOPPED`. A JVM `Error` is
+  handled the same way (the node is `FAILED`, completion is signalled so the run cannot hang), and the
+  `Error` is then rethrown rather than swallowed.
+- **Known limits:** artifact ids must be unique across the workflow (the last completion wins on a
+  clash), there is no run-level timeout so one hung agent can hold the run open, and the
+  consecutive-failure count is approximate when branches fail at the same moment.
 
 ## 10. Limitations so far
 
@@ -155,3 +194,12 @@ Only `RuntimeException` counts as an agent failure; JVM errors propagate.
   hold a worker thread until it returns.
 - Failure reasons come from exception messages and are recorded as-is, so the secret scan must cover
   audit data, not just agent output.
+
+## 11. Status
+
+- Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
+  contract, node executor, and the coordinator (parallel dispatch, joins, failure containment, circuit
+  breaker, kill switch).
+- Next: audit log (`AuditSink`, hash-chained events, JSON export per run).
+- Planned: workspace and policy engine with snapshot rollback, approvals and REST API, metrics, re-plan,
+  agents, the three scenarios, and the final documents.
