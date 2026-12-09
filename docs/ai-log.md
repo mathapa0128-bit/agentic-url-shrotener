@@ -264,3 +264,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   two worker threads give a different hash chain on nearly every run (20 different head hashes in 40 runs),
   so this scenario's test checks facts and ordering over repeated runs instead of comparing bytes. Honest
   limit: the regression check is a stand-in for running real tests.
+
+- 2026-12-09: Built the third scenario, ambiguous. Claude designed and implemented it directly. The requirement
+  starts vague ("make links expire") and is clarified while the architect is still running. The engine resets
+  the plan, throws away the design in progress and redoes both, and a second update that changes nothing is
+  refused and logged. Before coding, the scripted reviewer asks for a change; the coder gets that comment as
+  input after approval. The tester only passes if the code reflects the clarified text. To make the clarification
+  arrive at a known moment, Claude had the architect submit it and wait until the engine logged its answer. A
+  limit I want to be honest about: a change request does not send the run back to redo the design, it only
+  steers the coder, because approval happens before a node runs. The hash chain differs between runs (5
+  different head hashes in 40 runs, from thread timing), so this test checks facts over repeated runs.

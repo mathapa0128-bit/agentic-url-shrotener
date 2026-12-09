@@ -1,0 +1,82 @@
+{
+  "runId": "ambiguous",
+  "status": "SUCCEEDED",
+  "totalNodes": 6,
+  "nodesByState": {
+    "SUCCEEDED": 6
+  },
+  "successRate": 1,
+  "nodesExecuted": 6,
+  "firstAttemptSuccessRate": 1,
+  "totalAttempts": 6,
+  "retries": 0,
+  "fallbackAttempts": 0,
+  "rollbacks": 0,
+  "replans": 1,
+  "replansRefused": 1,
+  "policyDecisions": {
+    "ALLOW": 1,
+    "REQUIRE_APPROVAL": 1
+  },
+  "approvalDecisions": {
+    "APPROVE": 2,
+    "REQUEST_CHANGES": 1
+  },
+  "totalApprovalWait": "PT6S",
+  "longestApprovalWait": "PT3S",
+  "recoveredNodes": 0,
+  "meanTimeToRecover": "PT0S",
+  "firstFailedNode": null,
+  "runDuration": "PT1M6S",
+  "auditVerified": true,
+  "nodes": [
+    {
+      "nodeId": "plan",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT21S"
+    },
+    {
+      "nodeId": "design",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT21S"
+    },
+    {
+      "nodeId": "code",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT5S"
+    },
+    {
+      "nodeId": "test",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT4S"
+    },
+    {
+      "nodeId": "review",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT4S"
+    },
+    {
+      "nodeId": "deploy",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT7S"
+    }
+  ]
+}

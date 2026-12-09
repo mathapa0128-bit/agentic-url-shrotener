@@ -476,10 +476,22 @@ hash-chained trail) and `<name>-metrics.json`.
   that `resolve` is still there, that the existing test file is untouched, that deploy starts after review
   and docs) over ten repeated runs, not the bytes: with two threads the event order, and so the hash chain,
   differs between runs. The saved files are one sample run.
+- **Scenario 3, ambiguous (`AmbiguousScenario`):** the requirement starts as "Make links expire." While the
+  architect is working, a stakeholder (the architect agent, acting for one) submits the clarified text
+  ("30 days by default; a link may set its own"). The engine resets the finished plan, discards the design
+  that was in progress and redoes both. A second update with identical content is refused ("content
+  unchanged") and recorded. The code node needs approval: the scripted reviewer asks for a change, the node
+  is asked about again, and after approval the coder receives the comment as the `feedback-code` artifact.
+  The tester passes only if the code mentions the clarified expiry, so a build from the vague text would
+  fail. Result: all six nodes succeed, 1 applied and 1 refused update, decisions REQUEST_CHANGES 1 and
+  APPROVE 2 (the code step, then the protected release write), 48 audit events, verified chain. Like
+  scenario 2 it is checked by facts over repeated runs: whether the re-run of the plan is logged before or
+  after the discarded design finishes depends on thread timing.
 - **Limits:** the timings are from the stepping clock, not wall time, and the agents are stubs, so the
   scenarios show the orchestration and its safeguards, not the quality of real model output. The
   regression check is a stand-in for running the project's own tests. Scenario 1 is a chain so that its
-  saved trail is reproducible byte for byte; scenario 2 has a parallel branch and is checked by facts.
+  saved trail is reproducible byte for byte; scenarios 2 and 3 are checked by facts. A change request
+  reaches the node as input when it finally runs; it does not send the run back to redo the design.
 
 ## 21. Status
 
@@ -498,6 +510,7 @@ hash-chained trail) and `<name>-metrics.json`.
 - Done: the scenario runner and scenario 1, greenfield (section 20).
 - Done: scenario 2, brownfield, with a regression caught before publish, a fallback and a parallel branch
   (section 20).
-- Next: scenario 3 (ambiguous, with a re-plan and a change request).
+- Done: scenario 3, ambiguous, with a mid-run re-plan, a refused update and a change request (section 20).
+- Next: the final write-up (README, architecture overview, scenarios, testing approach, limitations).
 - Planned:
   agents, the three scenarios, and the final documents.
