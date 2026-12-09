@@ -446,7 +446,31 @@ All agents implement the same `Agent` interface, so the engine does not know or 
   an artifact steers a real model. The policy engine, the approval step and the audit trail are the real
   safeguards, not the prompt wording.
 
-## 20. Status
+## 20. Scenarios
+
+Each scenario is a class that builds a workflow, runs it through the real coordinator with stub agents,
+and saves three files in `docs/scenarios/`: `<name>-summary.md` (readable), `<name>-audit.json` (the full
+hash-chained trail) and `<name>-metrics.json`.
+
+- **Deterministic on purpose:** a `StepClock` moves one second each time it is read, so timestamps and
+  durations are the same every run and the saved audit hashes can be compared byte for byte. A chain
+  workflow reads the clock in a fixed order. The test suite runs each scenario and compares it with the
+  saved files, so a change in behavior shows up as a failing test. After an intended change, refresh the
+  files with `.\mvnw.cmd test -Dtest=GreenfieldScenarioTest -Dscenarios.update=true`.
+- **No person needed, and honest about it:** `ApprovalAutopilot` answers approval requests from a script.
+  Its decisions are recorded under the name `scripted-reviewer`, so a saved trail can never be mistaken
+  for a real review.
+- **Scenario 1, greenfield (`GreenfieldScenario`):** plan, design, code, test, review, deploy. The coder is
+  made to fail once and recovers by retrying inside its node. The deploy node writes to a protected path,
+  so that one write waits for approval. Result: all six nodes succeed, 7 attempts for 6 nodes, 1 retry,
+  1 recovered node, 3 policy allows and 1 approval-required write that was approved, 33 audit events with a
+  verified chain.
+- **Limits:** the timings are from the stepping clock, not wall time, and the agents are stubs, so the
+  scenarios show the orchestration and its safeguards, not the quality of real model output. They are
+  chains so that the saved trail is reproducible; parallel branches are covered by the coordinator tests,
+  where event order does not have to be fixed.
+
+## 21. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -460,6 +484,7 @@ All agents implement the same `Agent` interface, so the engine does not know or 
 - Done: reliability metrics computed from the report and audit events (section 17).
 - Done: re-planning when an input artifact changes (section 18).
 - Done: the stub agents, a failure-injecting wrapper and the model-agent seam (section 19).
-- Next: the three scenarios (greenfield, brownfield, ambiguous) run end to end, with their audit trails saved.
+- Done: the scenario runner and scenario 1, greenfield (section 20).
+- Next: scenario 2 (brownfield, with a regression and a rollback) and scenario 3 (ambiguous, with a re-plan).
 - Planned:
   agents, the three scenarios, and the final documents.

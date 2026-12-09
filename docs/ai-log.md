@@ -243,3 +243,14 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   a human rejects a protected write and the node has a retry left, the agent asks again, so a reviewer sees
   the request twice. Honest limit: stubs prove the orchestration, not the quality of real model output.
 
+- 2026-12-09: Built the scenario runner and the first scenario, greenfield. Claude designed and implemented
+  it directly. The decision I care about: the run must be reproducible so the saved audit trail can be
+  checked. So the clock steps one second per read, the workflow is a chain, and a test runs the scenario
+  and compares the result with the saved files byte for byte (Claude also ran it 30 times and got the same
+  output every time). Approvals are answered by a script that signs as `scripted-reviewer`, so the trail is
+  never mistaken for a real review. I did not keep a parallel branch in this scenario, because event order
+  across threads is not fixed and would break the byte comparison; parallel work is tested elsewhere.
+  Claude also wrote its own small JSON writer for the saved files. Claude's first draft of the scenario text
+  claimed the coder's first attempt had its files discarded, but that attempt failed before writing
+  anything; Claude caught it when reading the generated summary and fixed the sentence.
+

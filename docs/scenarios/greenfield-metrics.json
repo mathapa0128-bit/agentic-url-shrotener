@@ -1,0 +1,81 @@
+{
+  "runId": "greenfield",
+  "status": "SUCCEEDED",
+  "totalNodes": 6,
+  "nodesByState": {
+    "SUCCEEDED": 6
+  },
+  "successRate": 1,
+  "nodesExecuted": 6,
+  "firstAttemptSuccessRate": 0.8333,
+  "totalAttempts": 7,
+  "retries": 1,
+  "fallbackAttempts": 0,
+  "rollbacks": 0,
+  "replans": 0,
+  "replansRefused": 0,
+  "policyDecisions": {
+    "ALLOW": 3,
+    "REQUIRE_APPROVAL": 1
+  },
+  "approvalDecisions": {
+    "APPROVE": 1
+  },
+  "totalApprovalWait": "PT0S",
+  "longestApprovalWait": "PT0S",
+  "recoveredNodes": 1,
+  "meanTimeToRecover": "PT7S",
+  "firstFailedNode": null,
+  "runDuration": "PT47S",
+  "auditVerified": true,
+  "nodes": [
+    {
+      "nodeId": "plan",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT4S"
+    },
+    {
+      "nodeId": "design",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT4S"
+    },
+    {
+      "nodeId": "code",
+      "finalState": "SUCCEEDED",
+      "attempts": 2,
+      "retries": 1,
+      "usedFallback": false,
+      "duration": "PT11S"
+    },
+    {
+      "nodeId": "test",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT4S"
+    },
+    {
+      "nodeId": "review",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT4S"
+    },
+    {
+      "nodeId": "deploy",
+      "finalState": "SUCCEEDED",
+      "attempts": 1,
+      "retries": 0,
+      "usedFallback": false,
+      "duration": "PT7S"
+    }
+  ]
+}
