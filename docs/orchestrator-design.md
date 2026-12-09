@@ -121,10 +121,9 @@ workspace rollback, run-level rollback, approvals, audit hooks.
   stays `FAILED`.
 - **Run-level rollback (planned):** if a human rejects the release, succeeded nodes are rolled back in
   reverse topological order (`SUCCEEDED` to `ROLLED_BACK`).
-- **Approvals (planned):** no thread blocks while waiting. The decision arrives as an event: approve
-  moves the node to `RUNNING`, reject moves it to `FAILED`, and changes-requested moves it back to
-  `PENDING` with the feedback as an artifact (the re-plan path). Open point: an approved node arrives in
-  `RUNNING`, not `READY`, so the executor will need to accept either starting state.
+- **Approvals:** implemented (section 14). No thread blocks while waiting; the decision arrives as an
+  event. The executor accepts either `READY` or `RUNNING` as its starting state, because an approved
+  node arrives already `RUNNING`.
 - **Audit:** the engine reports every transition and decision to an `AuditSink` interface; the in-memory
   implementation is wired into `WorkflowRun` and the coordinator (section 11).
 
@@ -192,7 +191,10 @@ coordinator (see section 9).
 - The chain alone cannot detect events removed from the end, so the head hash must be saved outside the
   log (the run report will carry it) and passed to `verify(runId, expectedHeadHash)`.
 - Stub agents are deterministic fixtures, not evidence of LLM output quality.
-- Approvals have no timeout yet, so a run can wait indefinitely for a human.
+- `decidedBy` on an approval is self-reported. The prototype has no authentication, so the audit trail
+  records who *said* they decided, not a verified identity.
+- A node rejected or timed out before it ever ran ends `FAILED`, not `ROLLED_BACK`, because it never
+  wrote anything.
 - Agent calls have no timeout, and safe-stop does not interrupt a running agent, so one hung agent can
   hold a worker thread until it returns.
 - Failure reasons come from exception messages and are recorded as-is, so the secret scan must cover
@@ -292,7 +294,37 @@ coordinator (see section 9).
   staged copy, and every decision is audited under the node. Approval-required changes are not applied yet:
   approvals have no REST endpoint, so for now the agent just gets the decision back.
 
-## 14. Status
+## 14. Approvals
+
+A node with `requiresApproval` does not run until a human decides. Nothing blocks a thread while it waits.
+
+- **Flow:** when the node's dependencies are done the coordinator checks its entry gate (a failed gate
+  means `SKIPPED` and no human is bothered), moves it to `AWAITING_APPROVAL`, and registers a
+  `PendingApproval` on the `ApprovalBoard`. The board is the only thing a person or a REST controller
+  talks to: `pending()`, `find()`, `decide()`.
+- **Decisions** come back to the coordinator loop as events:
+  - `APPROVE`: `AWAITING_APPROVAL` to `RUNNING`, then the node is dispatched with the input it had
+    waiting.
+  - `REJECT`: the node becomes `FAILED` ("rejected by <who>: <comment>") and dependents are skipped.
+  - `REQUEST_CHANGES`: the comment is stored as artifact `feedback-<nodeId>` and the node goes back to
+    `PENDING`, so it is claimed again and asked again with the feedback in its input. More than
+    `maxChangeRequests` rounds fails the node.
+- **Timeout:** each request has a deadline (`ApprovalConfig.timeout`). On expiry the node fails with
+  "approval timed out" and the audit log records decision `TIMEOUT` with actor `system`.
+- **Races:** `decide()` and the timeout both remove the entry from the board under one lock, and only the
+  one that removed it acts. The other sees "nothing pending" (`decide` returns false).
+- **Kill switch:** a stop request withdraws every waiting request and moves those nodes to
+  `SAFE_STOPPED`.
+- **Circuit breaker:** human decisions and timeouts do not count as agent failures, so a rejection does
+  not trip the breaker.
+- **Audit:** every decision is an `APPROVAL_DECISION` event with the decider as actor and the decision
+  and comment as details.
+- **Limits:** comment is at most 1000 characters and the name at most 100. The comment is stored as
+  written, so it is data, not instructions, and it goes into the next agent's input as an artifact.
+  Timeouts use `System.nanoTime`, and the loop polls every 50 ms while anything is waiting.
+- A workflow with an approval node and no `ApprovalConfig` is refused at construction.
+
+## 15. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -300,7 +332,7 @@ coordinator (see section 9).
   `WorkflowRun` and the coordinator, with the head hash in the run report.
 - Done: the workspace and per-node staging with rollback (section 12), and the policy engine used by every
   agent write (section 13), both wired into the executor and coordinator.
-- Next: approvals (the `AWAITING_APPROVAL` state, the REST endpoints and a timeout), which also resolve
-  changes that policy marks as needing approval.
-- Planned: approvals and REST API, metrics, re-plan,
-  agents, the three scenarios, and the final documents.
+- Done: approvals with timeout, change requests and kill-switch handling (section 14).
+- Next: the REST endpoints for approvals, and routing policy `REQUIRE_APPROVAL` changes through them.
+- Planned: metrics, re-plan,
+  agents, the three scenarios, and the final documents.

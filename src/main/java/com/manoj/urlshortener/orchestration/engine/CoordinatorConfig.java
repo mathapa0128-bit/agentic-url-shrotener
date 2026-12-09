@@ -20,7 +20,8 @@ import java.util.function.BooleanSupplier;
  * threshold. The {@link AuditSink} is optional: when it is {@code null} the run is simply not
  * audited and the report carries no head hash. The {@link Workspace} and {@link PolicyEngine} are
  * optional but go together: with them, every node gets a staged workspace whose policy-checked
- * writes are published only if the node succeeds, and a failed node ends {@code ROLLED_BACK}.
+ * writes are published only if the node succeeds, and a failed node ends {@code ROLLED_BACK}. The
+ * {@link ApprovalConfig} is needed if any node {@code requiresApproval}.
  */
 public record CoordinatorConfig(
 		Map<String, Agent> agents,
@@ -33,14 +34,24 @@ public record CoordinatorConfig(
 		int failureThreshold,
 		AuditSink auditSink,
 		Workspace workspace,
-		PolicyEngine policyEngine) {
+		PolicyEngine policyEngine,
+		ApprovalConfig approvals) {
+
+	/** Creates a config with auditing and a workspace but no approvals. */
+	public CoordinatorConfig(Map<String, Agent> agents, Map<String, EntryGate> entryGates,
+			Map<String, ExitGate> exitGates, ExecutorService workers, Sleeper sleeper, Clock clock,
+			BooleanSupplier killSwitch, int failureThreshold, AuditSink auditSink, Workspace workspace,
+			PolicyEngine policyEngine) {
+		this(agents, entryGates, exitGates, workers, sleeper, clock, killSwitch, failureThreshold, auditSink,
+				workspace, policyEngine, null);
+	}
 
 	/** Creates a config with auditing but no workspace. */
 	public CoordinatorConfig(Map<String, Agent> agents, Map<String, EntryGate> entryGates,
 			Map<String, ExitGate> exitGates, ExecutorService workers, Sleeper sleeper, Clock clock,
 			BooleanSupplier killSwitch, int failureThreshold, AuditSink auditSink) {
 		this(agents, entryGates, exitGates, workers, sleeper, clock, killSwitch, failureThreshold, auditSink, null,
-				null);
+				null, null);
 	}
 
 	/** Creates a config without auditing. */

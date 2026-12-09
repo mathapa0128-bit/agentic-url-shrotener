@@ -2,6 +2,7 @@ package com.manoj.urlshortener.orchestration.engine;
 
 import com.manoj.urlshortener.orchestration.agent.Agent;
 import com.manoj.urlshortener.orchestration.agent.AgentInput;
+import com.manoj.urlshortener.orchestration.approval.ApprovalResponse;
 import com.manoj.urlshortener.orchestration.audit.AuditEventType;
 import com.manoj.urlshortener.orchestration.audit.AuditSink;
 import com.manoj.urlshortener.orchestration.model.Artifact;
@@ -11,6 +12,7 @@ import com.manoj.urlshortener.orchestration.model.WorkflowDefinition;
 import com.manoj.urlshortener.orchestration.model.WorkflowNode;
 import com.manoj.urlshortener.orchestration.model.WorkflowRun;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -42,6 +45,17 @@ public final class WorkflowCoordinator {
     private static final Pattern RUN_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
     private static final String ENGINE_ACTOR = "engine";
     private static final String COORDINATOR_ACTOR = "coordinator";
+    private static final long APPROVAL_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
+
+    /** What the coordinator's loop waits for: a node finishing, or a human deciding. */
+    private sealed interface LoopEvent permits NodeDone, Decided {
+    }
+
+    private record NodeDone(NodeOutcome outcome) implements LoopEvent {
+    }
+
+    private record Decided(String nodeId, ApprovalResponse response) implements LoopEvent {
+    }
 
     private final WorkflowDefinition definition;
     private final CoordinatorConfig config;
@@ -54,6 +68,10 @@ public final class WorkflowCoordinator {
             requireKnownAgent(node.id(), node.agentName());
             if (node.fallbackAgentName() != null) {
                 requireKnownAgent(node.id(), node.fallbackAgentName());
+            }
+            if (node.requiresApproval() && config.approvals() == null) {
+                throw new IllegalArgumentException(
+                        "Node '" + node.id() + "' requires approval but no ApprovalConfig was given");
             }
         }
     }
@@ -81,7 +99,7 @@ public final class WorkflowCoordinator {
         WorkflowRun run = new WorkflowRun(definition);
         Map<String, NodeOutcome> outcomes = new ConcurrentHashMap<>();
         Map<String, Artifact> artifacts = new ConcurrentHashMap<>(initial);
-        BlockingQueue<NodeOutcome> completed = new LinkedBlockingQueue<>();
+        BlockingQueue<LoopEvent> completed = new LinkedBlockingQueue<>();
 
         AtomicInteger consecutiveFailures = new AtomicInteger(0);
         AtomicBoolean breakerTripped = new AtomicBoolean(false);
@@ -94,20 +112,41 @@ public final class WorkflowCoordinator {
         run.setTransitionListener((nodeId, from, to) -> audit.record(nodeId, AuditEventType.NODE_TRANSITION,
                 ENGINE_ACTOR, Map.of("from", from.name(), "to", to.name())));
 
+        ApprovalFlow flow = new ApprovalFlow(run, initial, outcomes, artifacts, consecutiveFailures,
+                breakerTripped, stopRequested, completed, audit);
+
         int inFlight = 0;
         while (true) {
-            if (!stopRequested.getAsBoolean()) {
+            inFlight -= flow.sweepTimeouts();
+            if (stopRequested.getAsBoolean()) {
+                inFlight -= flow.stopAll();
+            }
+            else {
                 for (String nodeId : run.claimReadyNodes(id -> predecessorsRecorded(id, outcomes))) {
                     inFlight++;
-                    dispatch(run, nodeId, initial, outcomes, artifacts, consecutiveFailures, breakerTripped,
-                            stopRequested, completed, audit);
+                    WorkflowNode node = definition.node(nodeId).orElseThrow();
+                    if (node.requiresApproval()) {
+                        if (!flow.request(node)) {
+                            inFlight--;
+                        }
+                    }
+                    else {
+                        dispatch(run, node, flow.inputFor(nodeId), outcomes, artifacts, consecutiveFailures,
+                                breakerTripped, stopRequested, completed, audit);
+                    }
                 }
             }
             if (inFlight == 0) {
                 break;
             }
-            takeUninterruptibly(completed);
-            inFlight--;
+            LoopEvent event = flow.isWaiting() ? pollUninterruptibly(completed, APPROVAL_POLL_NANOS)
+                    : takeUninterruptibly(completed);
+            if (event instanceof NodeDone) {
+                inFlight--;
+            }
+            else if (event instanceof Decided decided) {
+                inFlight -= flow.onDecision(decided.nodeId(), decided.response());
+            }
         }
 
         if (stopRequested.getAsBoolean()) {
@@ -141,17 +180,11 @@ public final class WorkflowCoordinator {
     }
 
     /**
-     * Builds the node's {@link AgentInput} from the already-known predecessor outputs and
-     * submits its task to {@link CoordinatorConfig#workers()}. If the pool refuses the task,
-     * the node never started, so it is moved to SAFE_STOPPED, the breaker is tripped and
-     * completion is signalled here; nothing else would ever report on it.
+     * The node's {@link AgentInput}: the initial artifacts, the outputs of its finished
+     * predecessors, and the human feedback artifact if changes were requested.
      */
-    private void dispatch(WorkflowRun run, String nodeId, Map<String, Artifact> initial,
-                          Map<String, NodeOutcome> outcomes, Map<String, Artifact> artifacts,
-                          AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped, BooleanSupplier stopRequested,
-                          BlockingQueue<NodeOutcome> completed, RunAudit audit) {
-        WorkflowNode node = definition.node(nodeId).orElseThrow();
-
+    private AgentInput buildInput(String nodeId, Map<String, Artifact> initial, Map<String, NodeOutcome> outcomes,
+                                  Artifact feedback) {
         Map<String, Artifact> inputs = new LinkedHashMap<>(initial);
         for (String predecessorId : definition.predecessors(nodeId)) {
             NodeOutcome predecessorOutcome = outcomes.get(predecessorId);
@@ -161,7 +194,22 @@ public final class WorkflowCoordinator {
                 }
             }
         }
-        AgentInput input = new AgentInput(nodeId, inputs);
+        if (feedback != null) {
+            inputs.put(feedback.id(), feedback);
+        }
+        return new AgentInput(nodeId, inputs);
+    }
+
+    /**
+     * Submits the node's task to {@link CoordinatorConfig#workers()}. If the pool refuses the
+     * task, the node never started, so it is moved to SAFE_STOPPED, the breaker is tripped and
+     * completion is signalled here; nothing else would ever report on it.
+     */
+    private void dispatch(WorkflowRun run, WorkflowNode node, AgentInput input,
+                          Map<String, NodeOutcome> outcomes, Map<String, Artifact> artifacts,
+                          AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped, BooleanSupplier stopRequested,
+                          BlockingQueue<LoopEvent> completed, RunAudit audit) {
+        String nodeId = node.id();
 
         try {
             config.workers().execute(() -> runOnWorker(run, node, input, outcomes, artifacts,
@@ -173,7 +221,7 @@ public final class WorkflowCoordinator {
             NodeOutcome rejected = new NodeOutcome(nodeId, NodeOutcome.Status.SAFE_STOPPED, null, List.of(),
                     "worker pool rejected the task");
             outcomes.put(nodeId, rejected);
-            completed.add(rejected);
+            completed.add(new NodeDone(rejected));
         }
     }
 
@@ -187,7 +235,7 @@ public final class WorkflowCoordinator {
     private void runOnWorker(WorkflowRun run, WorkflowNode node, AgentInput input,
                              Map<String, NodeOutcome> outcomes, Map<String, Artifact> artifacts,
                              AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped, BooleanSupplier stopRequested,
-                             BlockingQueue<NodeOutcome> completed, RunAudit audit) {
+                             BlockingQueue<LoopEvent> completed, RunAudit audit) {
         String nodeId = node.id();
         NodeOutcome outcome;
         Error fatal = null;
@@ -200,10 +248,10 @@ public final class WorkflowCoordinator {
         }
         rollBackIfFailed(run, outcome);
         try {
-            recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped, audit);
+            recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped, audit, true);
         }
         finally {
-            completed.add(outcome);
+            completed.add(new NodeDone(outcome));
         }
         if (fatal != null) {
             throw fatal;
@@ -267,7 +315,7 @@ public final class WorkflowCoordinator {
 
     private void recordOutcome(WorkflowRun run, NodeOutcome outcome, Map<String, NodeOutcome> outcomes,
                                Map<String, Artifact> artifacts, AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped,
-                               RunAudit audit) {
+                               RunAudit audit, boolean countsTowardBreaker) {
         outcomes.put(outcome.nodeId(), outcome);
         Map<String, String> details = new LinkedHashMap<>();
         details.put("status", outcome.status().name());
@@ -286,7 +334,7 @@ public final class WorkflowCoordinator {
                 }
             }
             case FAILED -> {
-                if (consecutiveFailures.incrementAndGet() >= config.failureThreshold()) {
+                if (countsTowardBreaker && consecutiveFailures.incrementAndGet() >= config.failureThreshold()) {
                     breakerTripped.set(true);
                 }
                 cascadeSkip(run, outcome.nodeId());
@@ -385,12 +433,187 @@ public final class WorkflowCoordinator {
     }
 
     /**
+     * Approval handling for one run. Used only from the coordinator's own thread, so its maps need
+     * no locking. A node waiting here holds no thread: it is registered on the
+     * {@link com.manoj.urlshortener.orchestration.approval.ApprovalBoard}, and the decision, a
+     * timeout or a safe-stop later reaches it through the coordinator loop. Every method returns
+     * how many nodes it removed from the loop's in-flight count.
+     */
+    private final class ApprovalFlow {
+
+        private record Awaiting(AgentInput input, long deadlineNanos) {
+        }
+
+        private final WorkflowRun run;
+        private final Map<String, Artifact> initial;
+        private final Map<String, NodeOutcome> outcomes;
+        private final Map<String, Artifact> artifacts;
+        private final AtomicInteger consecutiveFailures;
+        private final AtomicBoolean breakerTripped;
+        private final BooleanSupplier stopRequested;
+        private final BlockingQueue<LoopEvent> completed;
+        private final RunAudit audit;
+        private final Map<String, Awaiting> awaiting = new LinkedHashMap<>();
+        private final Map<String, Integer> changeRequests = new HashMap<>();
+        private final Map<String, Artifact> feedback = new HashMap<>();
+
+        ApprovalFlow(WorkflowRun run, Map<String, Artifact> initial, Map<String, NodeOutcome> outcomes,
+                     Map<String, Artifact> artifacts, AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped,
+                     BooleanSupplier stopRequested, BlockingQueue<LoopEvent> completed, RunAudit audit) {
+            this.run = run;
+            this.initial = initial;
+            this.outcomes = outcomes;
+            this.artifacts = artifacts;
+            this.consecutiveFailures = consecutiveFailures;
+            this.breakerTripped = breakerTripped;
+            this.stopRequested = stopRequested;
+            this.completed = completed;
+            this.audit = audit;
+        }
+
+        boolean isWaiting() {
+            return !awaiting.isEmpty();
+        }
+
+        AgentInput inputFor(String nodeId) {
+            return buildInput(nodeId, initial, outcomes, feedback.get(nodeId));
+        }
+
+        /**
+         * Moves a just-claimed node to AWAITING_APPROVAL and registers it on the board. The entry
+         * gate is checked first, so a node that would be skipped anyway never asks a human.
+         *
+         * @return true if the node is now waiting (still in flight), false if it finished here
+         */
+        boolean request(WorkflowNode node) {
+            String nodeId = node.id();
+            AgentInput input = inputFor(nodeId);
+            EntryGate entryGate = config.entryGates().getOrDefault(nodeId, ALWAYS_PASS_ENTRY);
+            GateResult gate = NodeExecutor.checkEntryGate(entryGate, input);
+            if (!gate.passed()) {
+                run.transition(nodeId, NodeState.SKIPPED);
+                finish(new NodeOutcome(nodeId, NodeOutcome.Status.SKIPPED, null, List.of(), gate.reason()));
+                return false;
+            }
+            run.transition(nodeId, NodeState.AWAITING_APPROVAL);
+            ApprovalConfig approvals = config.approvals();
+            try {
+                approvals.board().request(audit.runId(), nodeId, "node '" + nodeId + "' needs human approval before it runs",
+                        config.clock().instant(), response -> completed.add(new Decided(nodeId, response)));
+            }
+            catch (RuntimeException e) {
+                run.transition(nodeId, NodeState.FAILED);
+                finish(new NodeOutcome(nodeId, NodeOutcome.Status.FAILED, null, List.of(),
+                        "could not request approval: " + describeFailure(e)));
+                return false;
+            }
+            awaiting.put(nodeId, new Awaiting(input, System.nanoTime() + approvals.timeout().toNanos()));
+            return true;
+        }
+
+        /** Handles a human decision that arrived through the loop. */
+        int onDecision(String nodeId, ApprovalResponse response) {
+            Awaiting waiting = awaiting.remove(nodeId);
+            if (waiting == null) {
+                return 0;
+            }
+            audit.record(nodeId, AuditEventType.APPROVAL_DECISION, response.decidedBy(),
+                    Map.of("decision", response.choice().name(), "comment", response.comment()));
+            String who = response.decidedBy() + (response.comment().isBlank() ? "" : ": " + response.comment());
+            switch (response.choice()) {
+                case APPROVE -> {
+                    if (stopRequested.getAsBoolean()) {
+                        run.transition(nodeId, NodeState.SAFE_STOPPED);
+                        finish(new NodeOutcome(nodeId, NodeOutcome.Status.SAFE_STOPPED, null, List.of(),
+                                "stop requested after approval"));
+                        return 1;
+                    }
+                    run.transition(nodeId, NodeState.RUNNING);
+                    dispatch(run, definition.node(nodeId).orElseThrow(), waiting.input(), outcomes, artifacts,
+                            consecutiveFailures, breakerTripped, stopRequested, completed, audit);
+                    return 0;
+                }
+                case REJECT -> {
+                    run.transition(nodeId, NodeState.FAILED);
+                    finish(new NodeOutcome(nodeId, NodeOutcome.Status.FAILED, null, List.of(),
+                            "rejected by " + who
+                                    + (response.comment().isBlank() ? "" : ": " + response.comment())));
+                    return 1;
+                }
+                case REQUEST_CHANGES -> {
+                    int count = changeRequests.merge(nodeId, 1, Integer::sum);
+                    if (count > config.approvals().maxChangeRequests()) {
+                        run.transition(nodeId, NodeState.FAILED);
+                        finish(new NodeOutcome(nodeId, NodeOutcome.Status.FAILED, null, List.of(),
+                                "changes requested " + count + " times, the limit is "
+                                        + config.approvals().maxChangeRequests() + "; last by " + who));
+                        return 1;
+                    }
+                    feedback.put(nodeId, Artifact.of("feedback-" + nodeId, count, "approver",
+                            response.comment().isBlank() ? "changes requested" : response.comment()));
+                    run.transition(nodeId, NodeState.PENDING);
+                    return 1;
+                }
+            }
+            return 0;
+        }
+
+        /** Fails every waiting node whose deadline passed and that nobody decided first. */
+        int sweepTimeouts() {
+            if (awaiting.isEmpty()) {
+                return 0;
+            }
+            long now = System.nanoTime();
+            int removed = 0;
+            for (String nodeId : List.copyOf(awaiting.keySet())) {
+                if (now - awaiting.get(nodeId).deadlineNanos() >= 0 && withdraw(nodeId)) {
+                    audit.record(nodeId, AuditEventType.APPROVAL_DECISION, "system",
+                            Map.of("decision", "TIMEOUT", "comment", ""));
+                    run.transition(nodeId, NodeState.FAILED);
+                    finish(new NodeOutcome(nodeId, NodeOutcome.Status.FAILED, null, List.of(),
+                            "approval timed out after " + config.approvals().timeout()));
+                    removed++;
+                }
+            }
+            return removed;
+        }
+
+        /** Safe-stops every waiting node that nobody decided first. */
+        int stopAll() {
+            int removed = 0;
+            for (String nodeId : List.copyOf(awaiting.keySet())) {
+                if (withdraw(nodeId)) {
+                    run.transition(nodeId, NodeState.SAFE_STOPPED);
+                    finish(new NodeOutcome(nodeId, NodeOutcome.Status.SAFE_STOPPED, null, List.of(),
+                            "stop requested while awaiting approval"));
+                    removed++;
+                }
+            }
+            return removed;
+        }
+
+        /** True if the node was still waiting on the board, so this thread owns its outcome. */
+        private boolean withdraw(String nodeId) {
+            if (!config.approvals().board().cancel(audit.runId(), nodeId)) {
+                return false;
+            }
+            awaiting.remove(nodeId);
+            return true;
+        }
+
+        /** Records an outcome decided here. A human or timer decision is not an agent failure, so it never counts toward the breaker. */
+        private void finish(NodeOutcome outcome) {
+            recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped, audit, false);
+        }
+    }
+
+    /**
      * Blocks for the next completed outcome, retrying if this thread is interrupted while
      * waiting (the kill switch is the cooperative cancellation mechanism; the coordinator
      * thread itself is not meant to be interrupted). Restores the interrupt flag so callers
      * can still observe it after {@link #run} returns.
      */
-    private static NodeOutcome takeUninterruptibly(BlockingQueue<NodeOutcome> queue) {
+    private static LoopEvent takeUninterruptibly(BlockingQueue<LoopEvent> queue) {
         boolean interrupted = false;
         try {
             while (true) {
@@ -408,4 +631,29 @@ public final class WorkflowCoordinator {
             }
         }
     }
-}
+
+    /** Like {@link #takeUninterruptibly} but gives up after {@code nanos}, returning null. */
+    private static LoopEvent pollUninterruptibly(BlockingQueue<LoopEvent> queue, long nanos) {
+        boolean interrupted = false;
+        try {
+            long deadline = System.nanoTime() + nanos;
+            while (true) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    return null;
+                }
+                try {
+                    return queue.poll(remaining, TimeUnit.NANOSECONDS);
+                }
+                catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        }
+        finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+}

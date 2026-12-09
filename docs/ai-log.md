@@ -189,3 +189,14 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   fails with a workspace conflict and is retried from the new state. The check that matters here: a
   100-round race where two nodes write the same file, always exactly one ROLLED_BACK. Kept old constructors
   so earlier tests did not change. Not done yet: run-level rollback and an audit event for the publish.
+
+- 2026-12-09: Added human approvals to the engine. Claude designed and implemented it directly. The main
+  decision: a waiting node must not hold a worker thread, so the request goes on an `ApprovalBoard` and the
+  decision, the timeout and the kill switch all come back to the coordinator loop as events. The test that
+  shows it: with one worker thread, a sibling node still runs while another waits for approval. The
+  decision-versus-timeout race is settled by whichever removes the request from the board first. I chose
+  that rejections and timeouts do not count toward the circuit breaker, because they are human outcomes,
+  not agent failures. While testing, the first version recorded rejections without the reviewer's comment;
+  the test caught it and it is fixed. Honest limits: `decidedBy` is self-reported (no login yet), and there
+  is no REST endpoint, so only code can decide for now.
+

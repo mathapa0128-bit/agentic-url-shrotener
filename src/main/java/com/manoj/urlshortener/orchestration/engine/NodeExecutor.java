@@ -53,25 +53,30 @@ public final class NodeExecutor {
 
         String nodeId = node.id();
         NodeState currentState = run.state(nodeId);
-        if (currentState != NodeState.READY) {
+        // A node a human approved arrives RUNNING: its entry gate was checked before approval was
+        // requested, and the coordinator already moved it to RUNNING.
+        boolean approved = currentState == NodeState.RUNNING;
+        if (currentState != NodeState.READY && !approved) {
             throw new IllegalStateException(
                     "Node '" + nodeId + "' must be READY to execute, but was " + currentState);
         }
 
         List<AttemptRecord> attempts = new ArrayList<>();
 
-        if (stopRequested.getAsBoolean()) {
-            run.transition(nodeId, NodeState.SAFE_STOPPED);
-            return safeStopped(nodeId, attempts, "stop requested before start");
-        }
+        if (!approved) {
+            if (stopRequested.getAsBoolean()) {
+                run.transition(nodeId, NodeState.SAFE_STOPPED);
+                return safeStopped(nodeId, attempts, "stop requested before start");
+            }
 
-        GateResult entryResult = checkEntryGate(entryGate, input);
-        if (!entryResult.passed()) {
-            run.transition(nodeId, NodeState.SKIPPED);
-            return new NodeOutcome(nodeId, NodeOutcome.Status.SKIPPED, null, attempts, entryResult.reason());
-        }
+            GateResult entryResult = checkEntryGate(entryGate, input);
+            if (!entryResult.passed()) {
+                run.transition(nodeId, NodeState.SKIPPED);
+                return new NodeOutcome(nodeId, NodeOutcome.Status.SKIPPED, null, attempts, entryResult.reason());
+            }
 
-        run.transition(nodeId, NodeState.RUNNING);
+            run.transition(nodeId, NodeState.RUNNING);
+        }
 
         int maxAttempts = node.retryPolicy().maxAttempts();
         Duration backoff = node.retryPolicy().backoff();
@@ -185,7 +190,7 @@ public final class NodeExecutor {
         return message != null && !message.isBlank() ? message : e.getClass().getSimpleName();
     }
 
-    private static GateResult checkEntryGate(EntryGate entryGate, AgentInput input) {
+    static GateResult checkEntryGate(EntryGate entryGate, AgentInput input) {
         try {
             GateResult result = entryGate.check(input);
             return result != null ? result : GateResult.fail("entry gate returned no result");
