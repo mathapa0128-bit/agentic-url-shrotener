@@ -392,7 +392,34 @@ from the trail. It keeps no state and starts no threads.
   clock gives zero durations. Metrics are per run; there is no store of past runs yet, so no trend over
   time and no HTTP endpoint until a run registry exists.
 
-## 18. Status
+## 18. Re-planning when an input changes
+
+A person can hand a running workflow a changed input artifact (for example a requirement that changed
+halfway through) with `ArtifactUpdateBoard.submit(runId, artifact)`. It returns true only while that run
+is active. The coordinator acts on it in its own loop and records what it did as a `REPLAN` audit event.
+
+- **What it does:** every node that already succeeded used the old version, so it goes back to `PENDING`
+  and runs again, in dependency order, with its stale result and artifacts removed. A node still `RUNNING`
+  cannot be interrupted, so it finishes, and if it succeeded its result is thrown away and it runs again
+  (`RESET_AFTER_RUN`). A node waiting for approval is withdrawn from the board and asks again once its
+  predecessors have re-run, so a human never approves against inputs that have since changed.
+- **Refused, and recorded as `REFUSED` with the reason:** content that did not change, a version that is
+  not higher, an artifact that is produced by a node (re-run the node instead), an update while the run is
+  stopping, and any update past `ReplanConfig.maxReplans`. The limit stops a flapping input from making a
+  run redo its work forever.
+- **Nothing is lost:** a run closes its binding only when no update is waiting, so an update the board
+  accepted is always either applied or refused in the audit trail.
+- **Audit:** `REPLAN` events carry the artifact id, version, old and new content hash, which nodes were
+  reset, which running nodes will be discarded and which approvals were asked again.
+- **Limits, stated plainly:**
+  - Nodes do not declare which artifacts they read, so every node that has run counts as a consumer. A
+    change to one input redoes everything that ran, even if some node never looked at it.
+  - A re-run node's earlier workspace changes are already published and are not undone; the re-run
+    starts from the shared files, so files the first run wrote and the second does not are left behind.
+  - Updates are accepted only while the run is active. There is no HTTP endpoint yet, because there is no
+    registry of runs to route a request to.
+
+## 19. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -404,6 +431,7 @@ from the trail. It keeps no state and starts no threads.
 - Done: the approval REST endpoints with an optional shared token (section 15).
 - Done: policy-flagged changes are settled by a human through the same board (section 16).
 - Done: reliability metrics computed from the report and audit events (section 17).
-- Next: re-plan when an artifact changes, then the agents.
+- Done: re-planning when an input artifact changes (section 18).
+- Next: the agents (deterministic stubs and one real model-backed agent).
 - Planned:
   agents, the three scenarios, and the final documents.

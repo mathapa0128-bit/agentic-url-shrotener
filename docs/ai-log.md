@@ -224,3 +224,12 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   so the durations are exact (for example approval wait 10 s, recovery 10 s, run 60 s), plus one real run
   with a flaky agent. Not done: no HTTP endpoint yet, because there is no store of past runs to read from.
 
+- 2026-12-09: Added dynamic re-planning: when an input artifact changes while a run is going, the work that
+  used the old version is redone. Claude designed and implemented it directly. The hard part was a node that
+  is running when the change arrives: it cannot be stopped, so it finishes and its result is thrown away.
+  Waiting approvals are withdrawn and asked again, because a person should not approve against inputs that
+  have changed. I kept three guards: a version must go up, an artifact owned by a node is refused, and a
+  per-run limit stops a flapping input. Every outcome, including refusals, is an audit event. Honest limits:
+  nodes do not declare what they read, so every node that ran is redone, and a redone node's earlier
+  workspace files are not cleaned up. The update API is code only for now.
+

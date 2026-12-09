@@ -13,12 +13,16 @@ import com.manoj.urlshortener.orchestration.model.WorkflowDefinition;
 import com.manoj.urlshortener.orchestration.model.WorkflowNode;
 import com.manoj.urlshortener.orchestration.model.WorkflowRun;
 import com.manoj.urlshortener.orchestration.policy.WriteApprover;
+import com.manoj.urlshortener.orchestration.replan.ArtifactUpdateBoard;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -49,8 +53,12 @@ public final class WorkflowCoordinator {
     private static final String COORDINATOR_ACTOR = "coordinator";
     private static final long APPROVAL_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
-    /** What the coordinator's loop waits for: a node finishing, or a human deciding. */
-    private sealed interface LoopEvent permits NodeDone, Decided {
+    /** What the coordinator's loop waits for: a node finishing, a human deciding, or a changed input. */
+    private sealed interface LoopEvent permits NodeDone, Decided, Wake {
+    }
+
+    /** An updated artifact was submitted; the loop should look at the update board. */
+    private record Wake() implements LoopEvent {
     }
 
     private record NodeDone(NodeOutcome outcome) implements LoopEvent {
@@ -97,7 +105,7 @@ public final class WorkflowCoordinator {
         if (runId == null || !RUN_ID_PATTERN.matcher(runId).matches()) {
             throw new IllegalArgumentException("runId must match [A-Za-z0-9_-]{1,64}, was " + runId);
         }
-        Map<String, Artifact> initial = initialArtifacts == null ? Map.of() : Map.copyOf(initialArtifacts);
+        Map<String, Artifact> initial = initialArtifacts == null ? new HashMap<>() : new HashMap<>(initialArtifacts);
         WorkflowRun run = new WorkflowRun(definition);
         Map<String, NodeOutcome> outcomes = new ConcurrentHashMap<>();
         Map<String, Artifact> artifacts = new ConcurrentHashMap<>(initial);
@@ -114,41 +122,60 @@ public final class WorkflowCoordinator {
         run.setTransitionListener((nodeId, from, to) -> audit.record(nodeId, AuditEventType.NODE_TRANSITION,
                 ENGINE_ACTOR, Map.of("from", from.name(), "to", to.name())));
 
+        Map<String, Map<String, String>> consumed = new HashMap<>();
         ApprovalFlow flow = new ApprovalFlow(run, initial, outcomes, artifacts, consecutiveFailures,
-                breakerTripped, stopRequested, completed, audit);
+                breakerTripped, stopRequested, completed, audit, consumed);
+        ReplanFlow replans = new ReplanFlow(run, initial, outcomes, artifacts, flow, stopRequested, completed,
+                audit, consumed);
+        replans.bind();
 
         int inFlight = 0;
-        while (true) {
-            inFlight -= flow.sweepTimeouts();
-            if (stopRequested.getAsBoolean()) {
-                inFlight -= flow.stopAll();
-            }
-            else {
-                for (String nodeId : run.claimReadyNodes(id -> predecessorsRecorded(id, outcomes))) {
-                    inFlight++;
-                    WorkflowNode node = definition.node(nodeId).orElseThrow();
-                    if (node.requiresApproval()) {
-                        if (!flow.request(node)) {
-                            inFlight--;
+        try {
+            while (true) {
+                inFlight -= flow.sweepTimeouts();
+                if (stopRequested.getAsBoolean()) {
+                    inFlight -= flow.stopAll();
+                }
+                else {
+                    for (String nodeId : run.claimReadyNodes(id -> predecessorsRecorded(id, outcomes))) {
+                        inFlight++;
+                        WorkflowNode node = definition.node(nodeId).orElseThrow();
+                        if (node.requiresApproval()) {
+                            if (!flow.request(node)) {
+                                inFlight--;
+                            }
+                        }
+                        else {
+                            AgentInput input = flow.inputFor(nodeId);
+                            consumed.put(nodeId, hashesOf(input));
+                            dispatch(run, node, input, outcomes, artifacts, consecutiveFailures,
+                                    breakerTripped, stopRequested, completed, audit);
                         }
                     }
-                    else {
-                        dispatch(run, node, flow.inputFor(nodeId), outcomes, artifacts, consecutiveFailures,
-                                breakerTripped, stopRequested, completed, audit);
+                }
+                if (inFlight == 0) {
+                    if (replans.closeIfIdle()) {
+                        break;
                     }
+                    inFlight -= replans.drain();
+                    continue;
+                }
+                LoopEvent event = flow.isWaiting() ? pollUninterruptibly(completed, APPROVAL_POLL_NANOS)
+                        : takeUninterruptibly(completed);
+                if (event instanceof NodeDone done) {
+                    inFlight--;
+                    replans.onNodeDone(done.outcome().nodeId());
+                }
+                else if (event instanceof Decided decided) {
+                    inFlight -= flow.onDecision(decided.nodeId(), decided.response());
+                }
+                else if (event instanceof Wake) {
+                    inFlight -= replans.drain();
                 }
             }
-            if (inFlight == 0) {
-                break;
-            }
-            LoopEvent event = flow.isWaiting() ? pollUninterruptibly(completed, APPROVAL_POLL_NANOS)
-                    : takeUninterruptibly(completed);
-            if (event instanceof NodeDone) {
-                inFlight--;
-            }
-            else if (event instanceof Decided decided) {
-                inFlight -= flow.onDecision(decided.nodeId(), decided.response());
-            }
+        }
+        finally {
+            replans.unbind();
         }
 
         if (stopRequested.getAsBoolean()) {
@@ -462,10 +489,13 @@ public final class WorkflowCoordinator {
         private final Map<String, Awaiting> awaiting = new LinkedHashMap<>();
         private final Map<String, Integer> changeRequests = new HashMap<>();
         private final Map<String, Artifact> feedback = new HashMap<>();
+        private final Map<String, Map<String, String>> consumed;
 
         ApprovalFlow(WorkflowRun run, Map<String, Artifact> initial, Map<String, NodeOutcome> outcomes,
                      Map<String, Artifact> artifacts, AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped,
-                     BooleanSupplier stopRequested, BlockingQueue<LoopEvent> completed, RunAudit audit) {
+                     BooleanSupplier stopRequested, BlockingQueue<LoopEvent> completed, RunAudit audit,
+                     Map<String, Map<String, String>> consumed) {
+            this.consumed = consumed;
             this.run = run;
             this.initial = initial;
             this.outcomes = outcomes;
@@ -535,7 +565,9 @@ public final class WorkflowCoordinator {
                         return 1;
                     }
                     run.transition(nodeId, NodeState.RUNNING);
-                    dispatch(run, definition.node(nodeId).orElseThrow(), waiting.input(), outcomes, artifacts,
+                    AgentInput fresh = inputFor(nodeId);
+                    consumed.put(nodeId, hashesOf(fresh));
+                    dispatch(run, definition.node(nodeId).orElseThrow(), fresh, outcomes, artifacts,
                             consecutiveFailures, breakerTripped, stopRequested, completed, audit);
                     return 0;
                 }
@@ -598,6 +630,23 @@ public final class WorkflowCoordinator {
             return removed;
         }
 
+        /**
+         * A changed input makes every waiting approval stale, so each node still waiting is withdrawn and
+         * goes back to PENDING to ask again. A node a human decided at the same moment stays as it is.
+         *
+         * @return the ids moved back to PENDING (each one leaves the loop's in-flight count)
+         */
+        List<String> resetWaiting() {
+            List<String> reset = new ArrayList<>();
+            for (String nodeId : List.copyOf(awaiting.keySet())) {
+                if (withdraw(nodeId)) {
+                    run.transition(nodeId, NodeState.PENDING);
+                    reset.add(nodeId);
+                }
+            }
+            return reset;
+        }
+
         /** True if the node was still waiting on the board, so this thread owns its outcome. */
         private boolean withdraw(String nodeId) {
             if (!config.approvals().board().cancel(audit.runId(), nodeId)) {
@@ -610,6 +659,166 @@ public final class WorkflowCoordinator {
         /** Records an outcome decided here. A human or timer decision is not an agent failure, so it never counts toward the breaker. */
         private void finish(NodeOutcome outcome) {
             recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped, audit, false);
+        }
+    }
+
+    /** The content hash of every artifact in the input, by id: what a node actually consumed. */
+    private static Map<String, String> hashesOf(AgentInput input) {
+        Map<String, String> hashes = new HashMap<>();
+        input.inputs().forEach((id, artifact) -> hashes.put(id, artifact.contentHash()));
+        return hashes;
+    }
+
+    /**
+     * Re-planning for one run, used only from the coordinator's own thread. A changed input artifact
+     * (see {@link ArtifactUpdateBoard}) is acted on like this: nodes that already succeeded used the old
+     * version, so they go back to PENDING and run again; a node still running cannot be interrupted, so
+     * its result is discarded when it finishes; a node waiting for approval is asked again. Nodes do not
+     * declare which artifacts they read, so every node that has run counts as a consumer.
+     */
+    private final class ReplanFlow {
+
+        private final WorkflowRun run;
+        private final Map<String, Artifact> initial;
+        private final Map<String, NodeOutcome> outcomes;
+        private final Map<String, Artifact> artifacts;
+        private final ApprovalFlow approvals;
+        private final BooleanSupplier stopRequested;
+        private final BlockingQueue<LoopEvent> completed;
+        private final RunAudit audit;
+        private final Map<String, Map<String, String>> consumed;
+        private final Set<String> staleRunning = new HashSet<>();
+        private int applied = 0;
+
+        ReplanFlow(WorkflowRun run, Map<String, Artifact> initial, Map<String, NodeOutcome> outcomes,
+                   Map<String, Artifact> artifacts, ApprovalFlow approvals, BooleanSupplier stopRequested,
+                   BlockingQueue<LoopEvent> completed, RunAudit audit, Map<String, Map<String, String>> consumed) {
+            this.run = run;
+            this.initial = initial;
+            this.outcomes = outcomes;
+            this.artifacts = artifacts;
+            this.approvals = approvals;
+            this.stopRequested = stopRequested;
+            this.completed = completed;
+            this.audit = audit;
+            this.consumed = consumed;
+        }
+
+        void bind() {
+            if (config.replan() != null) {
+                config.replan().board().bind(audit.runId(), () -> completed.add(new Wake()));
+            }
+        }
+
+        void unbind() {
+            if (config.replan() != null) {
+                config.replan().board().unbind(audit.runId());
+            }
+        }
+
+        /** True if the run may finish: nothing was left on the update board. */
+        boolean closeIfIdle() {
+            return config.replan() == null || config.replan().board().closeIfEmpty(audit.runId());
+        }
+
+        /** Acts on every submitted update. @return how many nodes left the loop's in-flight count */
+        int drain() {
+            if (config.replan() == null) {
+                return 0;
+            }
+            int removed = 0;
+            for (Artifact update : config.replan().board().drain(audit.runId())) {
+                removed += apply(update);
+            }
+            return removed;
+        }
+
+        /** A node that was running on an outdated input and succeeded anyway is thrown back. */
+        void onNodeDone(String nodeId) {
+            if (staleRunning.remove(nodeId) && run.state(nodeId) == NodeState.SUCCEEDED) {
+                resetNode(nodeId);
+                Map<String, String> details = new LinkedHashMap<>();
+                details.put("outcome", "RESET_AFTER_RUN");
+                details.put("node", nodeId);
+                audit.record(nodeId, AuditEventType.REPLAN, COORDINATOR_ACTOR, details);
+            }
+        }
+
+        private int apply(Artifact update) {
+            Map<String, String> details = new LinkedHashMap<>();
+            details.put("artifact", update.id());
+            details.put("version", Integer.toString(update.version()));
+            details.put("newHash", update.contentHash());
+            String refusal = refusal(update);
+            if (refusal != null) {
+                details.put("outcome", "REFUSED");
+                details.put("reason", refusal);
+                audit.record(null, AuditEventType.REPLAN, COORDINATOR_ACTOR, details);
+                return 0;
+            }
+            Artifact previous = initial.get(update.id());
+            if (previous != null) {
+                details.put("oldHash", previous.contentHash());
+            }
+            initial.put(update.id(), update);
+            artifacts.put(update.id(), update);
+            applied++;
+
+            List<String> reset = new ArrayList<>();
+            List<String> stale = new ArrayList<>();
+            for (String nodeId : definition.topologicalOrder()) {
+                NodeState state = run.state(nodeId);
+                if (state == NodeState.SUCCEEDED && consumed.containsKey(nodeId)) {
+                    resetNode(nodeId);
+                    reset.add(nodeId);
+                }
+                else if (state == NodeState.RUNNING && consumed.containsKey(nodeId)) {
+                    staleRunning.add(nodeId);
+                    stale.add(nodeId);
+                }
+            }
+            List<String> asked = approvals.resetWaiting();
+            details.put("outcome", "APPLIED");
+            details.put("replan", Integer.toString(applied));
+            details.put("reset", String.join(",", reset));
+            details.put("runningWillBeDiscarded", String.join(",", stale));
+            details.put("approvalsReasked", String.join(",", asked));
+            audit.record(null, AuditEventType.REPLAN, COORDINATOR_ACTOR, details);
+            return asked.size();
+        }
+
+        /** Why this update must not be acted on, or null if it may be. */
+        private String refusal(Artifact update) {
+            if (stopRequested.getAsBoolean()) {
+                return "the run is stopping";
+            }
+            if (definition.node(update.producedByNodeId()).isPresent()
+                    || (artifacts.containsKey(update.id()) && !initial.containsKey(update.id()))) {
+                return "that artifact is produced by a node, so re-run the node instead";
+            }
+            Artifact previous = initial.get(update.id());
+            if (previous != null && previous.contentHash().equals(update.contentHash())) {
+                return "content unchanged";
+            }
+            if (previous != null && update.version() <= previous.version()) {
+                return "version must be higher than " + previous.version();
+            }
+            if (applied >= config.replan().maxReplans()) {
+                return "re-plan limit of " + config.replan().maxReplans() + " reached";
+            }
+            return null;
+        }
+
+        /** Forgets a finished node's result so it runs again from the current inputs. */
+        private void resetNode(String nodeId) {
+            NodeOutcome old = outcomes.remove(nodeId);
+            if (old != null && old.result() != null) {
+                for (Artifact output : old.result().outputs()) {
+                    artifacts.remove(output.id(), output);
+                }
+            }
+            consumed.remove(nodeId);
+            run.transition(nodeId, NodeState.PENDING);
         }
     }
 

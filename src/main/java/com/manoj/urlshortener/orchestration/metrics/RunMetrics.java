@@ -20,6 +20,7 @@ import java.util.TreeMap;
  * <li>{@code retries}: attempts beyond the first, summed over nodes. {@code fallbackAttempts}: attempts
  * made by a fallback agent.</li>
  * <li>{@code rollbacks}: nodes that ended {@code ROLLED_BACK}.</li>
+ * <li>{@code replans}: changed inputs the run acted on; {@code replansRefused}: changes it turned down.</li>
  * <li>{@code policyDecisions} / {@code approvalDecisions}: counts keyed by outcome or decision name.</li>
  * <li>{@code totalApprovalWait} / {@code longestApprovalWait}: time nodes spent awaiting a human.</li>
  * <li>{@code recoveredNodes} / {@code meanTimeToRecover}: nodes that failed at least once and later
@@ -40,6 +41,8 @@ public record RunMetrics(
 		int retries,
 		int fallbackAttempts,
 		int rollbacks,
+		int replans,
+		int replansRefused,
 		Map<String, Integer> policyDecisions,
 		Map<String, Integer> approvalDecisions,
 		Duration totalApprovalWait,

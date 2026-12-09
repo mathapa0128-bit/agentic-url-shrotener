@@ -47,6 +47,8 @@ public final class MetricsCalculator {
 		Duration totalWait = Duration.ZERO;
 		Duration longestWait = Duration.ZERO;
 		String firstFailed = null;
+		int replans = 0;
+		int replansRefused = 0;
 		Instant started = null;
 		Instant finished = null;
 
@@ -56,6 +58,14 @@ public final class MetricsCalculator {
 				case RUN_STARTED -> started = event.timestamp();
 				case RUN_FINISHED -> finished = event.timestamp();
 				case POLICY_DECISION -> policy.merge(d.getOrDefault("outcome", "UNKNOWN"), 1, Integer::sum);
+				case REPLAN -> {
+					if ("APPLIED".equals(d.get("outcome"))) {
+						replans++;
+					}
+					else if ("REFUSED".equals(d.get("outcome"))) {
+						replansRefused++;
+					}
+				}
 				case APPROVAL_DECISION -> approvals.merge(d.getOrDefault("decision", "UNKNOWN"), 1, Integer::sum);
 				case NODE_OUTCOME -> {
 					outcomeAt.put(event.nodeId(), event.timestamp());
@@ -126,7 +136,7 @@ public final class MetricsCalculator {
 		return new RunMetrics(report.runId(), report.status(), total, byState,
 				total == 0 ? 0.0 : (double) succeeded / total, executed,
 				executed == 0 ? 0.0 : (double) firstAttemptOk / executed, attemptsTotal, retries, fallback,
-				byState.getOrDefault(NodeState.ROLLED_BACK, 0), policy, approvals, totalWait, longestWait,
+				byState.getOrDefault(NodeState.ROLLED_BACK, 0), replans, replansRefused, policy, approvals, totalWait, longestWait,
 				recovered, recovered == 0 ? Duration.ZERO : recoveryTotal.dividedBy(recovered),
 				firstFailed, runDuration, verified, nodes);
 	}

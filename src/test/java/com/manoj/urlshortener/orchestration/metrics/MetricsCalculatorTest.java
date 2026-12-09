@@ -92,6 +92,8 @@ class MetricsCalculatorTest {
 		event(6, "run-1", "C", AuditEventType.POLICY_DECISION, Map.of("outcome", "ALLOW"));
 		event(7, "run-1", "C", AuditEventType.POLICY_DECISION, Map.of("outcome", "ALLOW"));
 		event(8, "run-1", "C", AuditEventType.POLICY_DECISION, Map.of("outcome", "DENY"));
+		event(9, "run-1", null, AuditEventType.REPLAN, Map.of("outcome", "APPLIED"));
+		event(10, "run-1", null, AuditEventType.REPLAN, Map.of("outcome", "REFUSED"));
 		event(12, "run-1", "B", AuditEventType.APPROVAL_DECISION, Map.of("decision", "APPROVE"));
 		event(12, "run-1", "B", AuditEventType.NODE_TRANSITION, move("AWAITING_APPROVAL", "RUNNING"));
 		event(20, "run-1", "C", AuditEventType.NODE_OUTCOME, Map.of("status", "FAILED", "attempts", "2"));
@@ -133,6 +135,8 @@ class MetricsCalculatorTest {
 		assertThat(m.retries()).isEqualTo(2);
 		assertThat(m.fallbackAttempts()).isEqualTo(1);
 		assertThat(m.rollbacks()).isEqualTo(1);
+		assertThat(m.replans()).isEqualTo(1);
+		assertThat(m.replansRefused()).isEqualTo(1);
 		assertThat(m.policyDecisions()).containsEntry("ALLOW", 2).containsEntry("DENY", 1);
 		assertThat(m.approvalDecisions()).containsEntry("APPROVE", 1);
 		assertThat(m.totalApprovalWait()).isEqualTo(Duration.ofSeconds(10));

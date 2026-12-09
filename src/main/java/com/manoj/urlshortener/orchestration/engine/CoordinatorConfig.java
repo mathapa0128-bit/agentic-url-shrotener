@@ -35,7 +35,17 @@ public record CoordinatorConfig(
 		AuditSink auditSink,
 		Workspace workspace,
 		PolicyEngine policyEngine,
-		ApprovalConfig approvals) {
+		ApprovalConfig approvals,
+		ReplanConfig replan) {
+
+	/** Creates a config with approvals but no re-planning. */
+	public CoordinatorConfig(Map<String, Agent> agents, Map<String, EntryGate> entryGates,
+			Map<String, ExitGate> exitGates, ExecutorService workers, Sleeper sleeper, Clock clock,
+			BooleanSupplier killSwitch, int failureThreshold, AuditSink auditSink, Workspace workspace,
+			PolicyEngine policyEngine, ApprovalConfig approvals) {
+		this(agents, entryGates, exitGates, workers, sleeper, clock, killSwitch, failureThreshold, auditSink,
+				workspace, policyEngine, approvals, null);
+	}
 
 	/** Creates a config with auditing and a workspace but no approvals. */
 	public CoordinatorConfig(Map<String, Agent> agents, Map<String, EntryGate> entryGates,
@@ -43,7 +53,7 @@ public record CoordinatorConfig(
 			BooleanSupplier killSwitch, int failureThreshold, AuditSink auditSink, Workspace workspace,
 			PolicyEngine policyEngine) {
 		this(agents, entryGates, exitGates, workers, sleeper, clock, killSwitch, failureThreshold, auditSink,
-				workspace, policyEngine, null);
+				workspace, policyEngine, null, null);
 	}
 
 	/** Creates a config with auditing but no workspace. */
@@ -51,7 +61,7 @@ public record CoordinatorConfig(
 			Map<String, ExitGate> exitGates, ExecutorService workers, Sleeper sleeper, Clock clock,
 			BooleanSupplier killSwitch, int failureThreshold, AuditSink auditSink) {
 		this(agents, entryGates, exitGates, workers, sleeper, clock, killSwitch, failureThreshold, auditSink, null,
-				null, null);
+				null, null, null);
 	}
 
 	/** Creates a config without auditing. */
