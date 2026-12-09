@@ -195,11 +195,37 @@ coordinator (see section 9).
 - Failure reasons come from exception messages and are recorded as-is, so the secret scan must cover
   audit data, not just agent output.
 
-## 11. Status
+## 11. Audit log
+
+- **Event:** sequence number, run id, node id (empty for run-level events), type, actor, details,
+  timestamp, previous hash and own hash. Types: run started, node transition, node outcome, approval
+  decision, policy decision, run finished.
+- **Hash chain per run:** each event's hash covers all its fields plus the previous event's hash. The
+  first event of a run links to a fixed all-zero hash. Why per run: each run exports as one
+  self-contained file that can be checked on its own.
+- **Unambiguous hashing:** every field is length-prefixed before hashing, and details are sorted by key.
+  Why: joining fields with a separator character lets two different events produce the same bytes.
+- **Appending is serialized:** assigning the sequence number, linking to the previous hash and storing
+  the event happen under one lock, so events recorded from parallel workers still form one valid chain.
+- **Verification:** `verify` recomputes every hash and link and reports the first bad sequence number.
+  It detects an edited, removed, reordered or inserted event in the middle of a run. It cannot detect
+  events cut off from the end (see section 10).
+- **No signing:** a production system would sign the head hash or anchor it somewhere the engine
+  cannot write.
+- **Safe run ids:** a run id is limited to letters, digits, `_` and `-` (at most 64 characters),
+  because it becomes part of the export file name and must not be able to point outside the export
+  folder.
+- **Where events will come from (next step):** `WorkflowRun.transition` calls a listener while it
+  holds its lock, so the audit order always matches the state order and no transition can happen
+  without an event. The coordinator adds run started, node outcome and run finished. Trade-off: the
+  listener runs under the lock, so it must stay fast and never call back into the run.
+
+## 12. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
-  contract, node executor, and the coordinator (parallel dispatch, joins, failure containment, circuit
-  breaker, kill switch).
-- Next: audit log (`AuditSink`, hash-chained events, JSON export per run).
+  contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
+  breaker, kill switch), and the audit log core (event, hash chain, in-memory log, JSON export).
+- Next: wire the audit log into `WorkflowRun` and the coordinator (run started/node transition/node
+  outcome/run finished events), per the listener design in section 11.
 - Planned: workspace and policy engine with snapshot rollback, approvals and REST API, metrics, re-plan,
-  agents, the three scenarios, and the final documents.
+  agents, the three scenarios, and the final documents. scenarios, and the final documents.

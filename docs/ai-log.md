@@ -112,3 +112,21 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   fix left the node in RUNNING forever and its descendants PENDING; the worker now marks the node
   FAILED, signals completion, then rethrows. Report maps are ordered so saved runs are deterministic.
   Added repeated concurrency tests with timeouts.
+
+- 2026-12-08: Had Copilot generate the audit log core (`AuditEventType`, `AuditEvent`, `AuditHasher`,
+  `AuditSink`, `InMemoryAuditLog`, `AuditJsonExporter`) per the design in
+  `docs/orchestrator-design.md` section 11. Before writing the exporter, Copilot inspected the actual
+  Jackson 3 jar with `javap` instead of guessing the API: confirmed `tools.jackson.core.JacksonException`
+  is unchecked, `JsonNode.propertyNames()` returns a `Collection<String>` (not an `Iterator`), and
+  `ObjectMapper.readTree(String)` exists. Found: `VerificationResult`'s static factory `valid()`
+  collided with the record's own `boolean valid()` accessor (same name, incompatible return type) and
+  failed to compile; renamed the factory to `ok()`. Test design: tamper tests build hand-altered
+  `AuditEvent`s via the record constructor on a copied list so the static `verify()` is exercised
+  independent of `InMemoryAuditLog`; for the "inserted forged event" case, chose a forgery that is
+  internally self-consistent (its own hash matches its own content) so it passes in isolation but
+  breaks the link to the *next* real event, confirming `verify` reports the following sequence number,
+  not the forged one. Added a test showing a truncated tail still verifies as valid, with a comment
+  tying it back to the documented limitation that `headHash` (not `verify`) catches truncation. Added a
+  `@RepeatedTest(20)` concurrency test: 8 threads x 50 events behind a start latch into one
+  `InMemoryAuditLog`, asserting a gap-free 1..400 sequence and a valid chain. Full suite: 781 tests,
+  0 failures after adding the package. Not yet wired into `WorkflowRun`/`WorkflowCoordinator`.
