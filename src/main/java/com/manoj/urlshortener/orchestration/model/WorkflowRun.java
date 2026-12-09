@@ -14,8 +14,20 @@ import java.util.function.Predicate;
  */
 public final class WorkflowRun {
 
+	/**
+	 * Told about every applied state change. It runs while the run's lock is held, so the
+	 * order of calls always matches the order of state changes; it must be fast and must
+	 * not call back into this run.
+	 */
+	@FunctionalInterface
+	public interface TransitionListener {
+		void onTransition(String nodeId, NodeState from, NodeState to);
+	}
+
 	private final WorkflowDefinition definition;
 	private final Map<String, NodeState> states;
+	private TransitionListener listener = (nodeId, from, to) -> {
+	};
 
 	public WorkflowRun(WorkflowDefinition definition) {
 		if (definition == null) {
@@ -28,6 +40,13 @@ public final class WorkflowRun {
 		}
 	}
 
+	public synchronized void setTransitionListener(TransitionListener listener) {
+		if (listener == null) {
+			throw new IllegalArgumentException("listener must not be null");
+		}
+		this.listener = listener;
+	}
+
 	public synchronized NodeState state(String nodeId) {
 		return requireState(nodeId);
 	}
@@ -35,7 +54,9 @@ public final class WorkflowRun {
 	/**
 	 * Attempts to move {@code nodeId} from its current state to {@code to}. Validates the
 	 * transition with {@link NodeStateMachine#requireAllowed(NodeState, NodeState)} before
-	 * applying it; if the transition is illegal, the node's state is left unchanged.
+	 * applying it; if the transition is illegal, the node's state is left unchanged and the
+	 * listener is not called. After a legal change the {@link TransitionListener} is called
+	 * under the lock; if it throws, the change stays applied and the exception propagates.
 	 *
 	 * @return the node's state prior to this call
 	 */
@@ -43,6 +64,7 @@ public final class WorkflowRun {
 		NodeState previous = requireState(nodeId);
 		NodeStateMachine.requireAllowed(previous, to);
 		states.put(nodeId, to);
+		listener.onTransition(nodeId, previous, to);
 		return previous;
 	}
 

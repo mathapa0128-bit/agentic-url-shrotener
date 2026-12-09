@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Collections;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -226,5 +227,102 @@ class WorkflowRunTest {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException(e);
 		}
+	}
+
+	private record Seen(String nodeId, NodeState from, NodeState to) {
+	}
+
+	private List<Seen> listenTo(WorkflowRun target) {
+		List<Seen> seen = Collections.synchronizedList(new ArrayList<>());
+		target.setTransitionListener((nodeId, from, to) -> seen.add(new Seen(nodeId, from, to)));
+		return seen;
+	}
+
+	@Test
+	void listenerIsToldAboutTransitionClaimAndSkip() {
+		List<Seen> seen = listenTo(run);
+
+		run.transition("A", NodeState.READY);
+		run.skipIfPending("D");
+		run.transition("A", NodeState.RUNNING);
+
+		assertThat(seen).containsExactly(new Seen("A", NodeState.PENDING, NodeState.READY),
+				new Seen("D", NodeState.PENDING, NodeState.SKIPPED),
+				new Seen("A", NodeState.READY, NodeState.RUNNING));
+	}
+
+	@Test
+	void claimReadyNodesReportsEachClaimedNode() {
+		succeed(run, "A");
+		List<Seen> seen = listenTo(run);
+
+		run.claimReadyNodes();
+
+		assertThat(seen).containsExactly(new Seen("B", NodeState.PENDING, NodeState.READY),
+				new Seen("C", NodeState.PENDING, NodeState.READY));
+	}
+
+	@Test
+	void illegalTransitionAndNoOpSkipDoNotCallTheListener() {
+		succeed(run, "A");
+		List<Seen> seen = listenTo(run);
+
+		assertThatThrownBy(() -> run.transition("A", NodeState.RUNNING))
+				.isInstanceOf(IllegalStateTransitionException.class);
+		assertThat(run.skipIfPending("A")).isFalse();
+
+		assertThat(seen).isEmpty();
+	}
+
+	@Test
+	void nullListenerIsRejected() {
+		assertThatThrownBy(() -> run.setTransitionListener(null)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void throwingListenerKeepsTheStateChangeAndPropagates() {
+		run.setTransitionListener((nodeId, from, to) -> {
+			throw new IllegalStateException("audit down");
+		});
+
+		assertThatThrownBy(() -> run.transition("A", NodeState.READY)).isInstanceOf(IllegalStateException.class)
+				.hasMessage("audit down");
+		assertThat(run.state("A")).isEqualTo(NodeState.READY);
+	}
+
+	@RepeatedTest(50)
+	@org.junit.jupiter.api.Timeout(10)
+	void concurrentClaimsAreReportedExactlyOnceEach() throws Exception {
+		WorkflowNode root = node("R");
+		List<WorkflowNode> nodes = new ArrayList<>(List.of(root));
+		for (int i = 0; i < 20; i++) {
+			nodes.add(node("N" + i, "R"));
+		}
+		WorkflowRun big = new WorkflowRun(new WorkflowDefinition(nodes));
+		succeed(big, "R");
+		List<Seen> seen = listenTo(big);
+
+		int threads = 8;
+		CountDownLatch start = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(threads);
+		try {
+			List<Future<?>> futures = new ArrayList<>();
+			for (int t = 0; t < threads; t++) {
+				futures.add(pool.submit(() -> {
+					start.await();
+					big.claimReadyNodes();
+					return null;
+				}));
+			}
+			start.countDown();
+			for (Future<?> f : futures) {
+				f.get(5, TimeUnit.SECONDS);
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+
+		assertThat(seen).hasSize(20).allMatch(s -> s.from() == NodeState.PENDING && s.to() == NodeState.READY);
+		assertThat(seen.stream().map(Seen::nodeId).distinct()).hasSize(20);
 	}
 }
