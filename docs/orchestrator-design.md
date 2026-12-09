@@ -21,28 +21,33 @@ repository is the system the agents operate on.
 
 | Area          | Decision                                                                                                                                                                            | Why                                                                                           | Trade-off                                                         |
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
-| Location      | Package `com.manoj.urlshortener.orchestration` with sub-packages `model`, `engine`, `agent`, `policy`, `approval`, `audit`, `metrics`, `api`                                        | Package-by-feature keeps the orchestrator separable from the shortener                        | Same deployable as the shortener, so it can't scale independently |
+| Location | Package `com.manoj.urlshortener.orchestration` with sub-packages `model`, `engine`, `agent`, `agents`, `policy`, `workspace`, `approval`, `replan`, `audit`, `metrics`, `scenarios`, `api`, `config` | Package-by-feature keeps the orchestrator separable from the shortener | Same deployable as the shortener, so it can't scale independently |
 | Model         | `model` package is plain Java with no Spring dependencies                                                                                                                           | Trivially unit-testable, and the graph rules can't depend on framework behavior               | Slightly more wiring code in the engine                           |
-| State storage | In-memory repositories behind interfaces                                                                                                                                            | Keeps the prototype runnable with no extra infrastructure; interfaces allow a database later  | A restart loses in-flight runs. Production would use Postgres     |
+| State storage | In-memory implementations of the audit log, workspace and approval board; the audit log is used through an `AuditSink` interface | Keeps the prototype runnable with no extra infrastructure | A restart loses in-flight runs. Production would use a database behind these seams |
 | Concurrency   | Bounded `ExecutorService`, parallel branches synchronized at join nodes                                                                                                             | Java 17 has no virtual threads; a bound prevents unbounded thread growth                      | Fixed pool size needs tuning                                      |
-| Agents        | `Agent` interface with deterministic stub agents by default, plus one real LLM-backed agent (requirements/ambiguity) selected by a config property                                  | Stubs make tests and demos reproducible offline; one real agent shows genuine agent execution | Stub output is canned, so it doesn't prove LLM quality            |
-| Approvals     | A node needing approval enters `AWAITING_APPROVAL` until a REST call approves, rejects, or requests changes                                                                         | Makes the human checkpoint explicit and auditable                                             | Runs can stall indefinitely without a timeout policy              |
+| Agents | `Agent` interface with deterministic stub agents, a failure-injecting wrapper, and a model-backed agent behind a one-method `ModelClient` interface (tested with a fake client; no real model is called) | Stubs make tests and demos reproducible offline; the seam shows where a real model plugs in | Stub output is canned, so it doesn't prove LLM quality, and the model path is not exercised against a real model |
+| Approvals | A node needing approval enters `AWAITING_APPROVAL` until a decision arrives (REST or the board): approve, reject, or request changes. Each request has a timeout. | Makes the human checkpoint explicit and auditable | The decider's name is self-reported; a timeout fails the node |
 | Policy        | A `PolicyEngine` with pluggable rules (no secrets in output, writes confined to the workspace, protected paths need approval, dependency allowlist)                                 | Governance is enforced in code, not by convention                                             | Rules are only as good as the patterns they check                 |
 | Audit         | Append-only events where each event hashes the previous one, exportable as JSON per run                                                                                             | Tamper-evident trail, and the exports are the evidence for the three scenarios                | Hash chain proves integrity, not authenticity (no signing)        |
-| Metrics       | Micrometer: success rate, retry count, rollback count, MTTR, end-to-end latency, per-node duration                                                                                  | Directly covers the reliability metrics in the brief                                          | In-process metrics are lost on restart unless scraped             |
-| Re-plan       | Artifacts are content-hashed. When an upstream artifact's hash changes, downstream nodes are invalidated and re-run, and approvals are re-requested where the change is high-impact | Re-execution is explicit and traceable                                                        | Over-invalidation can redo work that didn't need redoing          |
+| Metrics | `MetricsCalculator` derives success rates, retries, fallbacks, rollbacks, re-plans, approval counts and waits, mean time to recover and duration from the run report and audit events | One source of truth; anyone can recompute the numbers from a saved trail | No live export (for example Micrometer) and no endpoint yet; numbers are per run |
+| Re-plan | Artifacts are content-hashed. A changed input resets every node that ran, in order; a running node's stale result is discarded; waiting approvals are withdrawn and asked again | Re-execution is explicit and traceable | Nodes don't declare what they read, so work that did not need redoing is redone |
 
-## 4. Planned workflow graph
+## 4. Workflow graphs
+
+The engine runs any acyclic graph of nodes. Each node has an entry gate and an exit gate: it runs only when all
+its dependencies have succeeded and its entry gate passes, and it counts as done only when its exit gate passes.
+
+The graphs actually built and demonstrated are the three scenarios (section 20):
 
 ```
-Requirements -> Ambiguity Gate -> Design -> [Human Approval]
-   -> { Impl: API | Impl: Persistence | Impl: Analytics }   (parallel)
-   -> Join -> { Unit Tests | Integration Tests | Docs | Security Scan }   (parallel)
-   -> Join -> Release Readiness -> [Human Approval] -> Done
+greenfield:  plan -> design -> code -> test -> review -> deploy
+brownfield:  plan -> design -> { code -> test -> review , docs } -> deploy     (code has a fallback agent)
+ambiguous:   plan -> design -> code [approval] -> test -> review -> deploy     (requirement changes mid-run)
 ```
 
-Each node has an entry gate and an exit gate. A node runs only when all its dependencies have succeeded
-and its entry gate passes, and it counts as done only when its exit gate passes.
+A larger target graph was sketched at the start: an ambiguity gate after requirements, a design approval,
+three parallel implementation nodes, parallel unit and integration tests, docs and a security scan, then
+release readiness with a final approval. The engine can express it, but it was not built as a scenario.
 
 ## 5. Node state machine
 
@@ -85,8 +90,8 @@ which is the re-plan path, so every re-execution is an explicit, auditable event
 
 ## 7. Execution engine
 
-Built: who changes state, scheduling, gates, retries, fallback, cascade-skip, safe-stop. Planned:
-workspace rollback, run-level rollback, approvals, audit hooks.
+Built: who changes state, scheduling, gates, retries, fallback, cascade-skip, safe-stop, per-node workspace
+rollback, approvals and audit hooks. Not built: run-level rollback.
 
 - **Who changes state:** the node executor makes a node's own lifecycle transitions (`READY` to
   `RUNNING`, `RETRYING`, `SUCCEEDED`, `FAILED`). The coordinator makes decisions that span nodes:
@@ -119,7 +124,7 @@ workspace rollback, run-level rollback, approvals, audit hooks.
   changes were never published, so rollback is recorded as the state change (section 12). Its dependents are
   `SKIPPED`, independent branches finish, and the run ends as failed. Without a workspace a failed node
   stays `FAILED`.
-- **Run-level rollback (planned):** if a human rejects the release, succeeded nodes are rolled back in
+- **Run-level rollback (designed, not built):** if a human rejects the release, succeeded nodes are rolled back in
   reverse topological order (`SUCCEEDED` to `ROLLED_BACK`).
 - **Approvals:** implemented (section 14). No thread blocks while waiting; the decision arrives as an
   event. The executor accepts either `READY` or `RUNNING` as its starting state, because an approved
@@ -150,12 +155,13 @@ coordinator (see section 9).
 
 ## 9. Coordinator
 
-- **Entry point:** `WorkflowCoordinator.run(initialArtifacts)` creates a fresh `WorkflowRun`, drives it
+- **Entry point:** `WorkflowCoordinator.run(runId, initialArtifacts)` creates a fresh `WorkflowRun`, drives it
   to a final state on the calling thread, and returns a `RunReport` (status, final node states,
   per-node outcomes, produced artifacts), with maps in topological order so saved runs are
   deterministic.
-- **Loop:** claim ready nodes atomically, hand each to the worker pool (one `NodeExecutor` per node),
-  block until a worker signals completion, repeat until nothing is running and nothing can be claimed.
+- **Loop:** an event loop claims ready nodes atomically, hands each to the worker pool (one `NodeExecutor`
+  per node), and waits for the next event (a node finished, a human decided, a changed input arrived, or a
+  wake-up), repeating until nothing is running, waiting or claimable.
 - **Bookkeeping on the worker:** right after its node ends, the worker records the outcome, counts
   failures, trips the breaker and skips descendants, then signals completion. Trade-off: this runs on
   several threads, so it depends on atomic operations (`claimReadyNodes`, `skipIfPending`).
@@ -189,7 +195,7 @@ coordinator (see section 9).
 - State is in-memory, so runs don't survive a restart.
 - The audit hash chain detects tampering but does not sign entries.
 - The chain alone cannot detect events removed from the end, so the head hash must be saved outside the
-  log (the run report will carry it) and passed to `verify(runId, expectedHeadHash)`.
+  log (the run report carries it) and passed to `verify(runId, expectedHeadHash)`.
 - Stub agents are deterministic fixtures, not evidence of LLM output quality (section 19).
 - `decidedBy` on an approval is self-reported. The prototype has no authentication, so the audit trail
   records who *said* they decided, not a verified identity.
@@ -201,6 +207,11 @@ coordinator (see section 9).
   hold a worker thread until it returns.
 - Failure reasons come from exception messages and are recorded as-is, so the secret scan must cover
   audit data, not just agent output.
+- Rollback is per node. A rejected release does not undo nodes that already succeeded.
+- The running application has no registry of runs, so it cannot start a run, report its metrics or accept a
+  changed requirement over HTTP; those work through code and the scenarios.
+- A change request reaches the node's input when it finally runs. It does not send the run back to redo
+  earlier nodes.
 
 ## 11. Audit log
 
@@ -511,6 +522,7 @@ hash-chained trail) and `<name>-metrics.json`.
 - Done: scenario 2, brownfield, with a regression caught before publish, a fallback and a parallel branch
   (section 20).
 - Done: scenario 3, ambiguous, with a mid-run re-plan, a refused update and a change request (section 20).
-- Next: the final write-up (README, architecture overview, scenarios, testing approach, limitations).
-- Planned:
-  agents, the three scenarios, and the final documents.
+- Done: the README (setup, run, test), the architecture overview and the scenarios write-up.
+- Not built, and optional: a real model client (it needs an API key kept outside the code), run-level
+  rollback, a run registry with HTTP endpoints to start runs, read metrics and submit changed inputs,
+  authentication for approvers, and persistence.
