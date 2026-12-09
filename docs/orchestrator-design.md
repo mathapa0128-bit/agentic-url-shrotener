@@ -124,8 +124,8 @@ workspace rollback, run-level rollback, approvals, audit hooks.
   moves the node to `RUNNING`, reject moves it to `FAILED`, and changes-requested moves it back to
   `PENDING` with the feedback as an artifact (the re-plan path). Open point: an approved node arrives in
   `RUNNING`, not `READY`, so the executor will need to accept either starting state.
-- **Audit:** the engine reports every transition and decision to an `AuditSink` interface. The in-memory
-  implementation exists (section 11); wiring it into `WorkflowRun` and the coordinator is the next step.
+- **Audit:** the engine reports every transition and decision to an `AuditSink` interface; the in-memory
+  implementation is wired into `WorkflowRun` and the coordinator (section 11).
 
 ## 8. Node executor behavior
 
@@ -221,17 +221,29 @@ coordinator (see section 9).
 - **Safe run ids:** a run id is limited to letters, digits, `_` and `-` (at most 64 characters),
   because it becomes part of the export file name and must not be able to point outside the export
   folder.
-- **Where events will come from (next step):** `WorkflowRun.transition` calls a listener while it
-  holds its lock, so the audit order always matches the state order and no transition can happen
-  without an event. The coordinator adds run started, node outcome and run finished. Trade-off: the
-  listener runs under the lock, so it must stay fast and never call back into the run.
+- **Where events come from:** `WorkflowRun.transition` calls a `TransitionListener` while it holds its
+  lock, after the state is updated, so the audit order always matches the state order and no legal
+  transition happens without an event. The coordinator installs a listener that records a node
+  transition event (from and to state), and itself records run started, node outcome (status, attempt
+  count, reason) and run finished (final status). Trade-off: the listener runs under the lock, so it
+  must stay fast and never call back into the run.
+- **Audit failure is contained, not ignored:** the coordinator never lets a sink exception escape into
+  the run's lock or a worker, because that could leave a node claimed but never dispatched. Instead the
+  first sink failure trips the circuit breaker, so no further node starts without an audit trail and
+  pending nodes end `SAFE_STOPPED`. A run whose audit failed reports no head hash, which marks its trail
+  as incomplete.
+- **Head hash in the report:** `RunReport` carries the run id and the head hash read after the run
+  finished event. Saved outside the log, it is what `verify(runId, expectedHeadHash)` compares against
+  to catch events cut off from the end. A run with no audit sink has neither.
+- **Run ids:** `run(Map)` generates a UUID; `run(runId, Map)` takes one, validated against the same
+  pattern as the log, so a bad id is rejected before anything runs.
 
 ## 12. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
-  breaker, kill switch), and the audit log core (event, hash chain, in-memory log, JSON export).
-- Next: wire the audit log into `WorkflowRun` and the coordinator (run started/node transition/node
-  outcome/run finished events), per the listener design in section 11.
-- Planned: workspace and policy engine with snapshot rollback, approvals and REST API, metrics, re-plan,
+  breaker, kill switch), and the audit log (event, hash chain, in-memory log, JSON export) wired into
+  `WorkflowRun` and the coordinator, with the head hash in the run report.
+- Next: the workspace and policy engine, so policy decisions and rollbacks become audit events too.
+- Planned: policy engine with snapshot rollback, approvals and REST API, metrics, re-plan,
   agents, the three scenarios, and the final documents.

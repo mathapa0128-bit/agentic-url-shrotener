@@ -143,3 +143,19 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   null rejection, head-hash truncation/extension/empty-log cases, and two pinned hash values that I
   computed with an independent Python implementation to check the encoding. Design note section 11 and
   section 10 updated to match. Next: wire the audit log into `WorkflowRun` and the coordinator.
+
+- 2026-12-09: Wired the audit log into the engine. Copilot was not available for this slice, so I had
+  Claude design and implement it directly, and I checked it by building and running the tests myself.
+  `WorkflowRun.transition` now calls a `TransitionListener` under the run's lock, after the state
+  change, so audit order equals state order; claim and skip already go through `transition`, so one
+  hook covers every path. The coordinator records run started, node outcome and run finished, and the
+  listener records each node transition. Decision I want to be able to explain: a sink failure must
+  not escape into the lock or a worker, because `claimReadyNodes` would leave already-claimed nodes
+  stuck in `READY`. So the coordinator swallows it, trips the circuit breaker (nothing runs without an
+  audit trail) and leaves the head hash null to mark the trail incomplete. `RunReport` now carries the
+  run id and head hash so `verify(runId, expectedHeadHash)` can catch a truncated trail. Kept the old
+  `CoordinatorConfig` and `RunReport` constructors so the existing tests did not change. Added
+  `AuditSink.headHash`. New tests: listener behavior in `WorkflowRunTest` (incl. a concurrent claim
+  repeated 50 times) and `WorkflowCoordinatorAuditTest` (valid chain, failure reasons, truncation
+  detected through the saved head hash, no sink, bad run id, sink broken from the start and midway,
+  50 parallel runs).

@@ -1,6 +1,7 @@
 package com.manoj.urlshortener.orchestration.engine;
 
 import com.manoj.urlshortener.orchestration.agent.Agent;
+import com.manoj.urlshortener.orchestration.audit.AuditSink;
 
 import java.time.Clock;
 import java.util.Map;
@@ -14,7 +15,8 @@ import java.util.function.BooleanSupplier;
  * registry, per-node gates (a missing entry means "always pass"), the worker pool used to
  * run nodes concurrently, a {@link Sleeper} and {@link Clock} for the underlying
  * {@link NodeExecutor}s, a cooperative kill switch, and the circuit-breaker failure
- * threshold.
+ * threshold. The {@link AuditSink} is optional: when it is {@code null} the run is simply not
+ * audited and the report carries no head hash.
  */
 public record CoordinatorConfig(
 		Map<String, Agent> agents,
@@ -24,7 +26,15 @@ public record CoordinatorConfig(
 		Sleeper sleeper,
 		Clock clock,
 		BooleanSupplier killSwitch,
-		int failureThreshold) {
+		int failureThreshold,
+		AuditSink auditSink) {
+
+	/** Creates a config without auditing. */
+	public CoordinatorConfig(Map<String, Agent> agents, Map<String, EntryGate> entryGates,
+			Map<String, ExitGate> exitGates, ExecutorService workers, Sleeper sleeper, Clock clock,
+			BooleanSupplier killSwitch, int failureThreshold) {
+		this(agents, entryGates, exitGates, workers, sleeper, clock, killSwitch, failureThreshold, null);
+	}
 
 	public CoordinatorConfig {
 		Objects.requireNonNull(agents, "agents must not be null");

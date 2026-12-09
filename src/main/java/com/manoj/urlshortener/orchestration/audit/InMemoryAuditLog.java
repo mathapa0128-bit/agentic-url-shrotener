@@ -46,6 +46,7 @@ public final class InMemoryAuditLog implements AuditSink {
 		return List.copyOf(eventsByRun.getOrDefault(runId, List.of()));
 	}
 
+	@Override
 	public synchronized String headHash(String runId) {
 		List<AuditEvent> existing = eventsByRun.get(runId);
 		return (existing == null || existing.isEmpty()) ? AuditHasher.GENESIS_HASH

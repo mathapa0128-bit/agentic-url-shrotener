@@ -2,6 +2,8 @@ package com.manoj.urlshortener.orchestration.engine;
 
 import com.manoj.urlshortener.orchestration.agent.Agent;
 import com.manoj.urlshortener.orchestration.agent.AgentInput;
+import com.manoj.urlshortener.orchestration.audit.AuditEventType;
+import com.manoj.urlshortener.orchestration.audit.AuditSink;
 import com.manoj.urlshortener.orchestration.model.Artifact;
 import com.manoj.urlshortener.orchestration.model.NodeState;
 import com.manoj.urlshortener.orchestration.model.NodeStateMachine;
@@ -13,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -20,6 +24,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /**
  * Drives an entire {@link WorkflowDefinition} to completion by repeatedly claiming ready
@@ -33,6 +38,10 @@ public final class WorkflowCoordinator {
 
     private static final EntryGate ALWAYS_PASS_ENTRY = input -> GateResult.pass();
     private static final ExitGate ALWAYS_PASS_EXIT = result -> GateResult.pass();
+
+    private static final Pattern RUN_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+    private static final String ENGINE_ACTOR = "engine";
+    private static final String COORDINATOR_ACTOR = "coordinator";
 
     private final WorkflowDefinition definition;
     private final CoordinatorConfig config;
@@ -57,6 +66,17 @@ public final class WorkflowCoordinator {
     }
 
     public RunReport run(Map<String, Artifact> initialArtifacts) {
+        return run(UUID.randomUUID().toString(), initialArtifacts);
+    }
+
+    /**
+     * Runs the workflow under the given run id, which names the audit trail. The id must
+     * match {@code [A-Za-z0-9_-]{1,64}} because it becomes part of an export file name.
+     */
+    public RunReport run(String runId, Map<String, Artifact> initialArtifacts) {
+        if (runId == null || !RUN_ID_PATTERN.matcher(runId).matches()) {
+            throw new IllegalArgumentException("runId must match [A-Za-z0-9_-]{1,64}, was " + runId);
+        }
         Map<String, Artifact> initial = initialArtifacts == null ? Map.of() : Map.copyOf(initialArtifacts);
         WorkflowRun run = new WorkflowRun(definition);
         Map<String, NodeOutcome> outcomes = new ConcurrentHashMap<>();
@@ -67,13 +87,20 @@ public final class WorkflowCoordinator {
         AtomicBoolean breakerTripped = new AtomicBoolean(false);
         BooleanSupplier stopRequested = () -> config.killSwitch().getAsBoolean() || breakerTripped.get();
 
+        RunAudit audit = new RunAudit(config.auditSink(), runId, breakerTripped);
+        audit.record(null, AuditEventType.RUN_STARTED, COORDINATOR_ACTOR,
+                Map.of("nodes", Integer.toString(definition.topologicalOrder().size()),
+                        "initialArtifacts", String.join(",", new TreeSet<>(initial.keySet()))));
+        run.setTransitionListener((nodeId, from, to) -> audit.record(nodeId, AuditEventType.NODE_TRANSITION,
+                ENGINE_ACTOR, Map.of("from", from.name(), "to", to.name())));
+
         int inFlight = 0;
         while (true) {
             if (!stopRequested.getAsBoolean()) {
                 for (String nodeId : run.claimReadyNodes(id -> predecessorsRecorded(id, outcomes))) {
                     inFlight++;
                     dispatch(run, nodeId, initial, outcomes, artifacts, consecutiveFailures, breakerTripped,
-                            stopRequested, completed);
+                            stopRequested, completed, audit);
                 }
             }
             if (inFlight == 0) {
@@ -99,7 +126,10 @@ public final class WorkflowCoordinator {
             }
         }
 
-        return new RunReport(computeStatus(run), run.snapshot(), orderedOutcomes, artifacts);
+        RunStatus status = computeStatus(run);
+        audit.record(null, AuditEventType.RUN_FINISHED, COORDINATOR_ACTOR, Map.of("status", status.name()));
+        return new RunReport(status, run.snapshot(), orderedOutcomes, artifacts, audit.enabled() ? runId : null,
+                audit.headHashOrNull());
     }
 
     /**
@@ -119,7 +149,7 @@ public final class WorkflowCoordinator {
     private void dispatch(WorkflowRun run, String nodeId, Map<String, Artifact> initial,
                           Map<String, NodeOutcome> outcomes, Map<String, Artifact> artifacts,
                           AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped, BooleanSupplier stopRequested,
-                          BlockingQueue<NodeOutcome> completed) {
+                          BlockingQueue<NodeOutcome> completed, RunAudit audit) {
         WorkflowNode node = definition.node(nodeId).orElseThrow();
 
         Map<String, Artifact> inputs = new LinkedHashMap<>(initial);
@@ -135,7 +165,7 @@ public final class WorkflowCoordinator {
 
         try {
             config.workers().execute(() -> runOnWorker(run, node, input, outcomes, artifacts,
-                    consecutiveFailures, breakerTripped, stopRequested, completed));
+                    consecutiveFailures, breakerTripped, stopRequested, completed, audit));
         }
         catch (RejectedExecutionException e) {
             breakerTripped.set(true);
@@ -157,7 +187,7 @@ public final class WorkflowCoordinator {
     private void runOnWorker(WorkflowRun run, WorkflowNode node, AgentInput input,
                              Map<String, NodeOutcome> outcomes, Map<String, Artifact> artifacts,
                              AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped, BooleanSupplier stopRequested,
-                             BlockingQueue<NodeOutcome> completed) {
+                             BlockingQueue<NodeOutcome> completed, RunAudit audit) {
         String nodeId = node.id();
         NodeOutcome outcome;
         Error fatal = null;
@@ -169,7 +199,7 @@ public final class WorkflowCoordinator {
             outcome = failNode(run, nodeId, "worker error: " + e.getClass().getSimpleName());
         }
         try {
-            recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped);
+            recordOutcome(run, outcome, outcomes, artifacts, consecutiveFailures, breakerTripped, audit);
         }
         finally {
             completed.add(outcome);
@@ -217,8 +247,16 @@ public final class WorkflowCoordinator {
     }
 
     private void recordOutcome(WorkflowRun run, NodeOutcome outcome, Map<String, NodeOutcome> outcomes,
-                               Map<String, Artifact> artifacts, AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped) {
+                               Map<String, Artifact> artifacts, AtomicInteger consecutiveFailures, AtomicBoolean breakerTripped,
+                               RunAudit audit) {
         outcomes.put(outcome.nodeId(), outcome);
+        Map<String, String> details = new LinkedHashMap<>();
+        details.put("status", outcome.status().name());
+        details.put("attempts", Integer.toString(outcome.attempts().size()));
+        if (outcome.reason() != null) {
+            details.put("reason", outcome.reason());
+        }
+        audit.record(outcome.nodeId(), AuditEventType.NODE_OUTCOME, ENGINE_ACTOR, details);
         switch (outcome.status()) {
             case SUCCEEDED -> {
                 consecutiveFailures.set(0);
@@ -271,6 +309,56 @@ public final class WorkflowCoordinator {
             return RunStatus.SUCCEEDED;
         }
         return RunStatus.INCOMPLETE;
+    }
+
+    /**
+     * Records audit events for one run. If the sink throws, the failure is remembered, the
+     * circuit breaker is tripped so no further work starts without an audit trail, and the
+     * exception is swallowed: it must never escape into {@link WorkflowRun}'s lock or a
+     * worker, where it could leave a node claimed but never dispatched. A run whose audit
+     * failed reports no head hash, which marks its trail as incomplete.
+     */
+    private static final class RunAudit {
+
+        private final AuditSink sink;
+        private final String runId;
+        private final AtomicBoolean breakerTripped;
+        private final AtomicBoolean failed = new AtomicBoolean(false);
+
+        RunAudit(AuditSink sink, String runId, AtomicBoolean breakerTripped) {
+            this.sink = sink;
+            this.runId = runId;
+            this.breakerTripped = breakerTripped;
+        }
+
+        boolean enabled() {
+            return sink != null;
+        }
+
+        void record(String nodeId, AuditEventType type, String actor, Map<String, String> details) {
+            if (sink == null || failed.get()) {
+                return;
+            }
+            try {
+                sink.record(runId, nodeId, type, actor, details);
+            }
+            catch (RuntimeException e) {
+                failed.set(true);
+                breakerTripped.set(true);
+            }
+        }
+
+        String headHashOrNull() {
+            if (sink == null || failed.get()) {
+                return null;
+            }
+            try {
+                return sink.headHash(runId);
+            }
+            catch (RuntimeException e) {
+                return null;
+            }
+        }
     }
 
     /**
