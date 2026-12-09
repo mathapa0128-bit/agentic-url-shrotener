@@ -1,7 +1,7 @@
 {
   "runId": "ambiguous",
   "status": "SUCCEEDED",
-  "headHash": "3c582e24a1b248032ae9ee4da814b4935d5aa8d7adcfa9e05efadb9dfea2fc6e",
+  "headHash": "c19a201935ef6a040edb1932d3773a932baf432f4cc38790cca9b47939f25b11",
   "chainValid": true,
   "events": [
     {
@@ -189,18 +189,31 @@
       "sequence": 14,
       "timestamp": "2026-01-03T09:00:17Z",
       "type": "NODE_TRANSITION",
+      "nodeId": "plan",
+      "actor": "engine",
+      "details": {
+        "from": "READY",
+        "to": "RUNNING"
+      },
+      "previousHash": "0c509f0595196669dc16616254403bea35007e4b011c7b0f3f15b6ff352dd2e3",
+      "hash": "da026f616695b1180b43bcff46c1261b68359066fdec92a7bd4364e49026090b"
+    },
+    {
+      "sequence": 15,
+      "timestamp": "2026-01-03T09:00:20Z",
+      "type": "NODE_TRANSITION",
       "nodeId": "design",
       "actor": "engine",
       "details": {
         "from": "SUCCEEDED",
         "to": "PENDING"
       },
-      "previousHash": "0c509f0595196669dc16616254403bea35007e4b011c7b0f3f15b6ff352dd2e3",
-      "hash": "e0d8ccc47c8fcf26f2d841d5b4cb5f46f8bc26f3a4cb0d78e740e358fe404bba"
+      "previousHash": "da026f616695b1180b43bcff46c1261b68359066fdec92a7bd4364e49026090b",
+      "hash": "c8b564faa5d8679bd7682e3d98e12fc3e5f29731c159e354e320565f999fd2d2"
     },
     {
-      "sequence": 15,
-      "timestamp": "2026-01-03T09:00:18Z",
+      "sequence": 16,
+      "timestamp": "2026-01-03T09:00:21Z",
       "type": "REPLAN",
       "nodeId": "design",
       "actor": "coordinator",
@@ -208,21 +221,8 @@
         "node": "design",
         "outcome": "RESET_AFTER_RUN"
       },
-      "previousHash": "e0d8ccc47c8fcf26f2d841d5b4cb5f46f8bc26f3a4cb0d78e740e358fe404bba",
-      "hash": "00ad23b28ac5e63a5fce7298bd7830af3e40bf4a276b43c2384207e1b722191e"
-    },
-    {
-      "sequence": 16,
-      "timestamp": "2026-01-03T09:00:19Z",
-      "type": "NODE_TRANSITION",
-      "nodeId": "plan",
-      "actor": "engine",
-      "details": {
-        "from": "READY",
-        "to": "RUNNING"
-      },
-      "previousHash": "00ad23b28ac5e63a5fce7298bd7830af3e40bf4a276b43c2384207e1b722191e",
-      "hash": "01c076dc03ec7ae53996c42d8ceae534349f68bc5b738c18637f0f3105970d3d"
+      "previousHash": "c8b564faa5d8679bd7682e3d98e12fc3e5f29731c159e354e320565f999fd2d2",
+      "hash": "f4c3e4ba241083af6be2a54a7180fc246ee78268b67e13431d4a6a4cc03ab0e8"
     },
     {
       "sequence": 17,
@@ -234,8 +234,8 @@
         "from": "RUNNING",
         "to": "SUCCEEDED"
       },
-      "previousHash": "01c076dc03ec7ae53996c42d8ceae534349f68bc5b738c18637f0f3105970d3d",
-      "hash": "490637b2b732e947f841b3548ee3d63752a388893527baa2757f9329e94a8f3d"
+      "previousHash": "f4c3e4ba241083af6be2a54a7180fc246ee78268b67e13431d4a6a4cc03ab0e8",
+      "hash": "036312f66a662de82f1a0e2524f7eb438146ef7155e566c32f520088ccf74d4d"
     },
     {
       "sequence": 18,
@@ -248,8 +248,8 @@
         "reason": "succeeded on attempt 1",
         "status": "SUCCEEDED"
       },
-      "previousHash": "490637b2b732e947f841b3548ee3d63752a388893527baa2757f9329e94a8f3d",
-      "hash": "2a83130262ba2dc6d5ea496c3ff15184a74596dad5424e2959b1fd4e554bacfd"
+      "previousHash": "036312f66a662de82f1a0e2524f7eb438146ef7155e566c32f520088ccf74d4d",
+      "hash": "0ba2b6d5785d7b5f0b711ae2262dcba3959b75d5bb671dfcf43793c89d96b99a"
     },
     {
       "sequence": 19,
@@ -261,8 +261,8 @@
         "from": "PENDING",
         "to": "READY"
       },
-      "previousHash": "2a83130262ba2dc6d5ea496c3ff15184a74596dad5424e2959b1fd4e554bacfd",
-      "hash": "7bf0f41972be0966e8142238733725727b729296cbc11dbb66854a81ab6c0f68"
+      "previousHash": "0ba2b6d5785d7b5f0b711ae2262dcba3959b75d5bb671dfcf43793c89d96b99a",
+      "hash": "d721f7486604fbc6222aa1b6324e7b215a2d27c6b5c2c5389625b40de55b0375"
     },
     {
       "sequence": 20,
@@ -274,8 +274,8 @@
         "from": "READY",
         "to": "RUNNING"
       },
-      "previousHash": "7bf0f41972be0966e8142238733725727b729296cbc11dbb66854a81ab6c0f68",
-      "hash": "98cff42034cedd86797ebae3b7790b20dce523fd5796406418359e0e5325c294"
+      "previousHash": "d721f7486604fbc6222aa1b6324e7b215a2d27c6b5c2c5389625b40de55b0375",
+      "hash": "1e5c64fd3610119a30a6e1df332af57e1ea40047e6b0dc413f31c647b7724672"
     },
     {
       "sequence": 21,
@@ -287,8 +287,8 @@
         "from": "RUNNING",
         "to": "SUCCEEDED"
       },
-      "previousHash": "98cff42034cedd86797ebae3b7790b20dce523fd5796406418359e0e5325c294",
-      "hash": "42a3d3ec732a09a3a87bbb2e3e3b3ac5765b78521ef2313f981d38617b7c7aea"
+      "previousHash": "1e5c64fd3610119a30a6e1df332af57e1ea40047e6b0dc413f31c647b7724672",
+      "hash": "581afc27f627254acfac0582ae47209a9d22b45bcadcaeb6280c51d541282af3"
     },
     {
       "sequence": 22,
@@ -301,8 +301,8 @@
         "reason": "succeeded on attempt 1",
         "status": "SUCCEEDED"
       },
-      "previousHash": "42a3d3ec732a09a3a87bbb2e3e3b3ac5765b78521ef2313f981d38617b7c7aea",
-      "hash": "3dc9c44f0ef9a51be344cfcd8426af5af1aff759528901f159f7c2be409b43c0"
+      "previousHash": "581afc27f627254acfac0582ae47209a9d22b45bcadcaeb6280c51d541282af3",
+      "hash": "80f59a8ba5184f143c18d8869a755edd1d714b51a92bd3f41417905a085bb506"
     },
     {
       "sequence": 23,
@@ -314,8 +314,8 @@
         "from": "PENDING",
         "to": "READY"
       },
-      "previousHash": "3dc9c44f0ef9a51be344cfcd8426af5af1aff759528901f159f7c2be409b43c0",
-      "hash": "6df53f1ba8db159dcb0daad4e9d5015e1ad5da1dea6cb6ac544c60b4c352a669"
+      "previousHash": "80f59a8ba5184f143c18d8869a755edd1d714b51a92bd3f41417905a085bb506",
+      "hash": "7332e83a0a6a6ccb188a05ad95a2ace1710720a3e0a8e80197132f3c169c5511"
     },
     {
       "sequence": 24,
@@ -327,8 +327,8 @@
         "from": "READY",
         "to": "AWAITING_APPROVAL"
       },
-      "previousHash": "6df53f1ba8db159dcb0daad4e9d5015e1ad5da1dea6cb6ac544c60b4c352a669",
-      "hash": "e93a991a1ab8e0b16f95269fe3418a397391e976af63beb77223258b999d9494"
+      "previousHash": "7332e83a0a6a6ccb188a05ad95a2ace1710720a3e0a8e80197132f3c169c5511",
+      "hash": "d2c3df428dd43818f3e3bf102b78ec79cd9106c26748d9967672bff6d4565f51"
     },
     {
       "sequence": 25,
@@ -340,8 +340,8 @@
         "comment": "Make the per-link expiry optional and store it in UTC.",
         "decision": "REQUEST_CHANGES"
       },
-      "previousHash": "e93a991a1ab8e0b16f95269fe3418a397391e976af63beb77223258b999d9494",
-      "hash": "18e6e311ebf666191a79b3fcb6890ceb384abac14981b8df1d46532aa42f04d5"
+      "previousHash": "d2c3df428dd43818f3e3bf102b78ec79cd9106c26748d9967672bff6d4565f51",
+      "hash": "96520aad051c4f983a5f7d68c1beb44228c85bfd7d9a4adeef91aa9ade9fcdb1"
     },
     {
       "sequence": 26,
@@ -353,8 +353,8 @@
         "from": "AWAITING_APPROVAL",
         "to": "PENDING"
       },
-      "previousHash": "18e6e311ebf666191a79b3fcb6890ceb384abac14981b8df1d46532aa42f04d5",
-      "hash": "a356c950e07c67ae015483b13f2487e239d54940b6e96265310487fff420bde1"
+      "previousHash": "96520aad051c4f983a5f7d68c1beb44228c85bfd7d9a4adeef91aa9ade9fcdb1",
+      "hash": "bc3be091af55238021b8cf547df0734ba69217cc1cd4b4750a999e9e6dd03eac"
     },
     {
       "sequence": 27,
@@ -366,8 +366,8 @@
         "from": "PENDING",
         "to": "READY"
       },
-      "previousHash": "a356c950e07c67ae015483b13f2487e239d54940b6e96265310487fff420bde1",
-      "hash": "d3ae98591dceacbab36701917a74ee58c49c699c4e70944d92f4207d3bbc95fd"
+      "previousHash": "bc3be091af55238021b8cf547df0734ba69217cc1cd4b4750a999e9e6dd03eac",
+      "hash": "2fa3db15b0f5982f30ae59dc8d88c8418caf20ec866411d48127a10c3d443713"
     },
     {
       "sequence": 28,
@@ -379,8 +379,8 @@
         "from": "READY",
         "to": "AWAITING_APPROVAL"
       },
-      "previousHash": "d3ae98591dceacbab36701917a74ee58c49c699c4e70944d92f4207d3bbc95fd",
-      "hash": "85114ac01ab10848840b246424a0f2c3f208a7b594db1ed2ae4a0ec81ca798f3"
+      "previousHash": "2fa3db15b0f5982f30ae59dc8d88c8418caf20ec866411d48127a10c3d443713",
+      "hash": "11913ae6018605979c65dc424934e7ba0a25f9e31f705085c8f5309bcdaabe7b"
     },
     {
       "sequence": 29,
@@ -392,8 +392,8 @@
         "comment": "scripted approval for the demo",
         "decision": "APPROVE"
       },
-      "previousHash": "85114ac01ab10848840b246424a0f2c3f208a7b594db1ed2ae4a0ec81ca798f3",
-      "hash": "162ab43551bc19b8612862402809f912654804411348231dc31b5c30c60683f9"
+      "previousHash": "11913ae6018605979c65dc424934e7ba0a25f9e31f705085c8f5309bcdaabe7b",
+      "hash": "dc71df07d92ae933388c0b76778597329dac8804a2cbef64a810500d1842b4c0"
     },
     {
       "sequence": 30,
@@ -405,8 +405,8 @@
         "from": "AWAITING_APPROVAL",
         "to": "RUNNING"
       },
-      "previousHash": "162ab43551bc19b8612862402809f912654804411348231dc31b5c30c60683f9",
-      "hash": "09ff7e7bef2bd7d0bf9522c70d444ef484cbc94af080fab701393bb56c07c0cc"
+      "previousHash": "dc71df07d92ae933388c0b76778597329dac8804a2cbef64a810500d1842b4c0",
+      "hash": "9e6742f4b00d09afa5c88d52baef3a025f58574dc61152ca50274aaad8e4342c"
     },
     {
       "sequence": 31,
@@ -421,8 +421,8 @@
         "reason": "no rule objected",
         "rule": "policy"
       },
-      "previousHash": "09ff7e7bef2bd7d0bf9522c70d444ef484cbc94af080fab701393bb56c07c0cc",
-      "hash": "3923edc1e8bbf0a4679837d57c04508542c26e9cd64ff3f31790faee5ffd6160"
+      "previousHash": "9e6742f4b00d09afa5c88d52baef3a025f58574dc61152ca50274aaad8e4342c",
+      "hash": "63ec46fafbe744178b008d0392ed4e331d2f9ae1b29eed4e80122f28d7c944b8"
     },
     {
       "sequence": 32,
@@ -434,8 +434,8 @@
         "from": "RUNNING",
         "to": "SUCCEEDED"
       },
-      "previousHash": "3923edc1e8bbf0a4679837d57c04508542c26e9cd64ff3f31790faee5ffd6160",
-      "hash": "571d976b111409c3eef396297f8677aac6bef5c83442782531be6a7c6ca82a3a"
+      "previousHash": "63ec46fafbe744178b008d0392ed4e331d2f9ae1b29eed4e80122f28d7c944b8",
+      "hash": "673d6a945971127737325990ea9bb0e63f5c4c03706148a2eaca82bfc670503d"
     },
     {
       "sequence": 33,
@@ -448,8 +448,8 @@
         "reason": "succeeded on attempt 1",
         "status": "SUCCEEDED"
       },
-      "previousHash": "571d976b111409c3eef396297f8677aac6bef5c83442782531be6a7c6ca82a3a",
-      "hash": "caae0692f6d6cc8e55265e34171ce6be222e1624a27dd08eb06e7a2ad59a0592"
+      "previousHash": "673d6a945971127737325990ea9bb0e63f5c4c03706148a2eaca82bfc670503d",
+      "hash": "be3b698ef080cc82a7380c811b7490557a89f08135c3a930fa5717ed541cc7b4"
     },
     {
       "sequence": 34,
@@ -461,8 +461,8 @@
         "from": "PENDING",
         "to": "READY"
       },
-      "previousHash": "caae0692f6d6cc8e55265e34171ce6be222e1624a27dd08eb06e7a2ad59a0592",
-      "hash": "dadf210abf706df2230b5e8f05e3b9cba758bb89d5ddf95b0b05d5faf8c2a87f"
+      "previousHash": "be3b698ef080cc82a7380c811b7490557a89f08135c3a930fa5717ed541cc7b4",
+      "hash": "62ae05fb6667df9932decdad3d5036947a2e07c5ed94661dceaa22bfddb8f840"
     },
     {
       "sequence": 35,
@@ -474,8 +474,8 @@
         "from": "READY",
         "to": "RUNNING"
       },
-      "previousHash": "dadf210abf706df2230b5e8f05e3b9cba758bb89d5ddf95b0b05d5faf8c2a87f",
-      "hash": "a3cedc4fda18cfd3c53789c5988d475ea79aedd87517e48800db92b09bf1f052"
+      "previousHash": "62ae05fb6667df9932decdad3d5036947a2e07c5ed94661dceaa22bfddb8f840",
+      "hash": "2b6d37f7efc5f4f7de2c5857dbfa0867d936718c22298b8ae47530e91b08287e"
     },
     {
       "sequence": 36,
@@ -487,8 +487,8 @@
         "from": "RUNNING",
         "to": "SUCCEEDED"
       },
-      "previousHash": "a3cedc4fda18cfd3c53789c5988d475ea79aedd87517e48800db92b09bf1f052",
-      "hash": "0bf687eb5d9db5cd4ef4f113e293ae8a1971fd6c0d659ce90ece446ebab53d70"
+      "previousHash": "2b6d37f7efc5f4f7de2c5857dbfa0867d936718c22298b8ae47530e91b08287e",
+      "hash": "99d6dfef46c9da121a18308a06fa2e587f9a286657303e3c28d29e71a73fa941"
     },
     {
       "sequence": 37,
@@ -501,8 +501,8 @@
         "reason": "succeeded on attempt 1",
         "status": "SUCCEEDED"
       },
-      "previousHash": "0bf687eb5d9db5cd4ef4f113e293ae8a1971fd6c0d659ce90ece446ebab53d70",
-      "hash": "0fc7145af4b556aa4d0afd260538d75e8a9140ab922d3de1eac9eb9e512d6db3"
+      "previousHash": "99d6dfef46c9da121a18308a06fa2e587f9a286657303e3c28d29e71a73fa941",
+      "hash": "e1d7b7be89d66715e13e79670dfd45622a0817fdcffdfc9779170f2f81d68f4a"
     },
     {
       "sequence": 38,
@@ -514,8 +514,8 @@
         "from": "PENDING",
         "to": "READY"
       },
-      "previousHash": "0fc7145af4b556aa4d0afd260538d75e8a9140ab922d3de1eac9eb9e512d6db3",
-      "hash": "566a816883cd48074cb4a62f714b91a56e01713bb0cf373ca1a32c69351f817b"
+      "previousHash": "e1d7b7be89d66715e13e79670dfd45622a0817fdcffdfc9779170f2f81d68f4a",
+      "hash": "55df9230d4ef2f3542bc520d82458aa49c175390487843a4e53c72c80798b8fb"
     },
     {
       "sequence": 39,
@@ -527,8 +527,8 @@
         "from": "READY",
         "to": "RUNNING"
       },
-      "previousHash": "566a816883cd48074cb4a62f714b91a56e01713bb0cf373ca1a32c69351f817b",
-      "hash": "3bffbe9a0b2a2980c00f16b2d9b742e228989ed08ad161a8cd4e5dfdfccbe044"
+      "previousHash": "55df9230d4ef2f3542bc520d82458aa49c175390487843a4e53c72c80798b8fb",
+      "hash": "42949b7c9d257c2fa30f3a3ab011a1e7bf18c76ae5287598a7d1fcf4b6e37356"
     },
     {
       "sequence": 40,
@@ -540,8 +540,8 @@
         "from": "RUNNING",
         "to": "SUCCEEDED"
       },
-      "previousHash": "3bffbe9a0b2a2980c00f16b2d9b742e228989ed08ad161a8cd4e5dfdfccbe044",
-      "hash": "06b20290b425381f34506910c0dae6b37761e6064441638f1828fc4fe8d53633"
+      "previousHash": "42949b7c9d257c2fa30f3a3ab011a1e7bf18c76ae5287598a7d1fcf4b6e37356",
+      "hash": "bc59fea0d447b616496cbd880eb592a7efb884fa17ad91002b9316750881f5ce"
     },
     {
       "sequence": 41,
@@ -554,8 +554,8 @@
         "reason": "succeeded on attempt 1",
         "status": "SUCCEEDED"
       },
-      "previousHash": "06b20290b425381f34506910c0dae6b37761e6064441638f1828fc4fe8d53633",
-      "hash": "ad90381867b7edfce9e9a6e29299665e9024c8c9fe15d1a012de344e5806f433"
+      "previousHash": "bc59fea0d447b616496cbd880eb592a7efb884fa17ad91002b9316750881f5ce",
+      "hash": "cbc8e64702cc1449de611b8a549083dfd8a992eb209d740621b41b211fffee3a"
     },
     {
       "sequence": 42,
@@ -567,8 +567,8 @@
         "from": "PENDING",
         "to": "READY"
       },
-      "previousHash": "ad90381867b7edfce9e9a6e29299665e9024c8c9fe15d1a012de344e5806f433",
-      "hash": "53031c7330b460037eb3a3f48e71f25ddee0bfb4442a39e27f13f278b3429687"
+      "previousHash": "cbc8e64702cc1449de611b8a549083dfd8a992eb209d740621b41b211fffee3a",
+      "hash": "bb5be343985e9a2be0c30a0d054359ea07a22a675221efda24d8cc1e50241381"
     },
     {
       "sequence": 43,
@@ -580,8 +580,8 @@
         "from": "READY",
         "to": "RUNNING"
       },
-      "previousHash": "53031c7330b460037eb3a3f48e71f25ddee0bfb4442a39e27f13f278b3429687",
-      "hash": "70e6e6bff5cba9fc614721e1dcae453fb99cbea8be1b97d95a3354d23acb6676"
+      "previousHash": "bb5be343985e9a2be0c30a0d054359ea07a22a675221efda24d8cc1e50241381",
+      "hash": "02e2957fe90154f8a4f0d198cac588b2f51b2364c51f6f63dfd23d8da46982be"
     },
     {
       "sequence": 44,
@@ -596,8 +596,8 @@
         "reason": "path is protected and needs a human approval",
         "rule": "protected-path"
       },
-      "previousHash": "70e6e6bff5cba9fc614721e1dcae453fb99cbea8be1b97d95a3354d23acb6676",
-      "hash": "300f4b67aa506e9f583633da6722b832c5b473d7e5cf962c1d33257e92d7494e"
+      "previousHash": "02e2957fe90154f8a4f0d198cac588b2f51b2364c51f6f63dfd23d8da46982be",
+      "hash": "8db93db20939994f2de7685838c88c64744d4d3e65329ec3a266f22c96052c7a"
     },
     {
       "sequence": 45,
@@ -612,8 +612,8 @@
         "path": "'deploy/release.txt'",
         "scope": "change"
       },
-      "previousHash": "300f4b67aa506e9f583633da6722b832c5b473d7e5cf962c1d33257e92d7494e",
-      "hash": "095969379164cdb5bb7779388ebc2fb26aa008a86ef4656547d7435332b1c292"
+      "previousHash": "8db93db20939994f2de7685838c88c64744d4d3e65329ec3a266f22c96052c7a",
+      "hash": "930f75b3fe8574b8d6c7540567602be42b0cd72ab7d3910894f74954106d650c"
     },
     {
       "sequence": 46,
@@ -625,8 +625,8 @@
         "from": "RUNNING",
         "to": "SUCCEEDED"
       },
-      "previousHash": "095969379164cdb5bb7779388ebc2fb26aa008a86ef4656547d7435332b1c292",
-      "hash": "a43cde913aeb6d1aa459eaa7a18c28b8ec0a6da973d931a405216f3db6f8fb97"
+      "previousHash": "930f75b3fe8574b8d6c7540567602be42b0cd72ab7d3910894f74954106d650c",
+      "hash": "2c4c624471f467a449a37ac3078b514c6824f910a45ba19342aae1c06c546ab4"
     },
     {
       "sequence": 47,
@@ -639,8 +639,8 @@
         "reason": "succeeded on attempt 1",
         "status": "SUCCEEDED"
       },
-      "previousHash": "a43cde913aeb6d1aa459eaa7a18c28b8ec0a6da973d931a405216f3db6f8fb97",
-      "hash": "4a1b5aaa63a5a2a94b015435ebf2eb4e473475959c555b7cb947d78016257aa0"
+      "previousHash": "2c4c624471f467a449a37ac3078b514c6824f910a45ba19342aae1c06c546ab4",
+      "hash": "d7349bf32f8b46f060cb0abcb0586c820ead1cc8982208225600647c7a84c097"
     },
     {
       "sequence": 48,
@@ -651,8 +651,8 @@
       "details": {
         "status": "SUCCEEDED"
       },
-      "previousHash": "4a1b5aaa63a5a2a94b015435ebf2eb4e473475959c555b7cb947d78016257aa0",
-      "hash": "3c582e24a1b248032ae9ee4da814b4935d5aa8d7adcfa9e05efadb9dfea2fc6e"
+      "previousHash": "d7349bf32f8b46f060cb0abcb0586c820ead1cc8982208225600647c7a84c097",
+      "hash": "c19a201935ef6a040edb1932d3773a932baf432f4cc38790cca9b47939f25b11"
     }
   ]
 }

@@ -10,7 +10,7 @@ The requirement starts as "make links expire", which says nothing about how long
 
 - Status: **SUCCEEDED**
 - Run id: `ambiguous`
-- Audit trail: 48 events, chain verified against head hash `3c582e24a1b248032ae9ee4da814b4935d5aa8d7adcfa9e05efadb9dfea2fc6e`
+- Audit trail: 48 events, chain verified against head hash `c19a201935ef6a040edb1932d3773a932baf432f4cc38790cca9b47939f25b11`
 
 ## Nodes
 
@@ -34,8 +34,8 @@ The requirement starts as "make links expire", which says nothing about how long
 - #11 run: re-plan REFUSED for requirements: content unchanged
 - #12 design: RUNNING -> SUCCEEDED
 - #13 design outcome SUCCEEDED after 1 attempt(s): succeeded on attempt 1
-- #15 design: re-plan RESET_AFTER_RUN for 
-- #16 plan: READY -> RUNNING
+- #14 plan: READY -> RUNNING
+- #16 design: re-plan RESET_AFTER_RUN (stale result discarded)
 - #17 plan: RUNNING -> SUCCEEDED
 - #18 plan outcome SUCCEEDED after 1 attempt(s): succeeded on attempt 1
 - #20 design: READY -> RUNNING

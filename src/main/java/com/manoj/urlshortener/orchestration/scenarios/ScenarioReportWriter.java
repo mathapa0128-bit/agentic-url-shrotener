@@ -179,8 +179,10 @@ public final class ScenarioReportWriter {
 							+ " (" + d.get("rule") + ")";
 			case APPROVAL_DECISION -> seq + node + ": approval " + d.get("decision") + " by " + e.actor()
 					+ (d.containsKey("scope") ? " (" + d.get("scope") + " " + d.get("path") + ")" : "");
-			case REPLAN -> seq + node + ": re-plan " + d.get("outcome") + " for " + d.getOrDefault("artifact", "")
+			case REPLAN -> seq + node + ": re-plan " + d.get("outcome")
+					+ (d.containsKey("artifact") ? " for " + d.get("artifact") : "")
 					+ (d.containsKey("reset") ? ", reset [" + d.get("reset") + "]" : "")
+					+ ("RESET_AFTER_RUN".equals(d.get("outcome")) ? " (stale result discarded)" : "")
 					+ (d.containsKey("reason") ? ": " + d.get("reason") : "");
 		};
 	}
