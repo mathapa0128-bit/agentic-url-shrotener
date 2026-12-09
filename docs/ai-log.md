@@ -200,3 +200,10 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   the test caught it and it is fixed. Honest limits: `decidedBy` is self-reported (no login yet), and there
   is no REST endpoint, so only code can decide for now.
 
+- 2026-12-09: Added the REST API for approvals (list pending, post a decision). Claude designed and
+  implemented it directly, copying the style of my existing `ShortUrlController` and its tests. I chose to
+  keep validation in `ApprovalResponse` so the API and the engine cannot disagree, and to add an optional
+  shared token header. Honest limits: the token is one shared secret, not a login, so `decidedBy` is still
+  self-reported, and with no token set the endpoints are open. Claude could not compile Spring code in its
+  sandbox, so these tests were only checked by running them on my machine.
+

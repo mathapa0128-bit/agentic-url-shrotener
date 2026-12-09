@@ -324,7 +324,24 @@ A node with `requiresApproval` does not run until a human decides. Nothing block
   Timeouts use `System.nanoTime`, and the loop polls every 50 ms while anything is waiting.
 - A workflow with an approval node and no `ApprovalConfig` is refused at construction.
 
-## 15. Status
+## 15. Approval API
+
+`ApprovalController` puts the `ApprovalBoard` behind HTTP. The board is a Spring bean
+(`OrchestrationConfig`), so the code that starts a run and the controller share one instance.
+
+- `GET /api/v1/approvals` lists what is waiting (run, node, reason, when it was asked).
+- `POST /api/v1/approvals/{runId}/{nodeId}/decision` with `{"choice": "APPROVE" | "REJECT" |
+  "REQUEST_CHANGES", "decidedBy": "...", "comment": "..."}`. Answers: 204 decided, 404 nothing is
+  waiting there (already decided, timed out, or wrong id), 400 invalid body (missing choice or name,
+  unknown choice, comment over 1000 characters), 401 wrong token.
+- **Token:** if `orchestration.approvals.token` is set, every call needs the same value in
+  `X-Approval-Token` (compared in constant time). This is a shared secret, not a login: it keeps
+  strangers out but cannot say who is deciding, so `decidedBy` stays self-reported. With no token the
+  endpoints are open, which is fine for a local demo and wrong for anything shared.
+- The validation rules live in one place (`ApprovalResponse`); the controller only translates its
+  `IllegalArgumentException` into a 400.
+
+## 16. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -333,6 +350,7 @@ A node with `requiresApproval` does not run until a human decides. Nothing block
 - Done: the workspace and per-node staging with rollback (section 12), and the policy engine used by every
   agent write (section 13), both wired into the executor and coordinator.
 - Done: approvals with timeout, change requests and kill-switch handling (section 14).
-- Next: the REST endpoints for approvals, and routing policy `REQUIRE_APPROVAL` changes through them.
+- Done: the approval REST endpoints with an optional shared token (section 15).
+- Next: routing policy `REQUIRE_APPROVAL` changes through the board.
 - Planned: metrics, re-plan,
   agents, the three scenarios, and the final documents.
