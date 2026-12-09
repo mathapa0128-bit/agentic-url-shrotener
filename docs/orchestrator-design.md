@@ -190,7 +190,7 @@ coordinator (see section 9).
 - The audit hash chain detects tampering but does not sign entries.
 - The chain alone cannot detect events removed from the end, so the head hash must be saved outside the
   log (the run report will carry it) and passed to `verify(runId, expectedHeadHash)`.
-- Stub agents are deterministic fixtures, not evidence of LLM output quality.
+- Stub agents are deterministic fixtures, not evidence of LLM output quality (section 19).
 - `decidedBy` on an approval is self-reported. The prototype has no authentication, so the audit trail
   records who *said* they decided, not a verified identity.
 - A policy-flagged write waiting for approval holds a worker thread until it is answered, times out, or the
@@ -419,7 +419,34 @@ is active. The coordinator acts on it in its own loop and records what it did as
   - Updates are accepted only while the run is active. There is no HTTP endpoint yet, because there is no
     registry of runs to route a request to.
 
-## 19. Status
+## 19. Agents
+
+All agents implement the same `Agent` interface, so the engine does not know or care which kind it runs.
+
+- **Stub agents (`StubAgents`):** planner, architect, coder, tester, reviewer and deployer. Each derives its
+  output only from its input artifacts, so a run is repeatable and a changed requirement visibly changes
+  every later artifact (the plan, design and code files carry a short hash of what they came from). They
+  do no real engineering and say nothing about how well a model would do. Agents that write files do it
+  only through the node's policy-checked workspace, and a refused write fails the node with a message
+  naming the path and the rule, never the content. The tester fails by listing what is missing; the
+  reviewer approves only a passing test report; the deployer writes a release note to a path that is
+  usually protected, so releasing needs a human.
+- **`FlakyAgent`:** wraps any agent so its first N calls fail, then it works. It is how the scenarios show
+  retries, fallback and rollback on purpose and repeatably.
+- **`ModelBackedAgent`:** the seam for a real language model, behind the one-method `ModelClient`. It
+  builds a prompt from the input artifacts, marked as data and not instructions, asks the model, and turns
+  the answer into one artifact and optionally one workspace file. The model's answer is untrusted text:
+  it is never executed, it is cut to a maximum length, a blank answer fails the node, and a file is
+  written only through the policy engine, so protected paths, the secret scan and size limits apply to it
+  as to any agent. If the model is unavailable the agent uses its fallback agent (and says so in its
+  rationale), or fails the node if it has none.
+- **Not built yet:** a `ModelClient` that calls a real API. It needs an API key kept outside the code and a
+  timeout and size limit on the HTTP call; until then the model agent is exercised with a fake client.
+- **Limit worth knowing:** marking artifacts as data lowers but does not remove the chance that text inside
+  an artifact steers a real model. The policy engine, the approval step and the audit trail are the real
+  safeguards, not the prompt wording.
+
+## 20. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
@@ -432,6 +459,7 @@ is active. The coordinator acts on it in its own loop and records what it did as
 - Done: policy-flagged changes are settled by a human through the same board (section 16).
 - Done: reliability metrics computed from the report and audit events (section 17).
 - Done: re-planning when an input artifact changes (section 18).
-- Next: the agents (deterministic stubs and one real model-backed agent).
+- Done: the stub agents, a failure-injecting wrapper and the model-agent seam (section 19).
+- Next: the three scenarios (greenfield, brownfield, ambiguous) run end to end, with their audit trails saved.
 - Planned:
   agents, the three scenarios, and the final documents.

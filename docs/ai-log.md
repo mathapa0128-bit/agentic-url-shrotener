@@ -233,3 +233,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   nodes do not declare what they read, so every node that ran is redone, and a redone node's earlier
   workspace files are not cleaned up. The update API is code only for now.
 
+- 2026-12-09: Added the agents. Claude designed and implemented them directly. I chose deterministic stub
+  agents (planner, architect, coder, tester, reviewer, deployer) so every run and test is repeatable, a
+  wrapper that makes an agent fail its first few calls so retries and rollback can be shown on purpose, and a
+  model-backed agent behind a one-method interface. I did not give Claude an API key, so the real model call
+  is a later, optional step; for now the model agent is tested with a fake client. The decisions I agree
+  with: model output is treated as untrusted text, only reaches files through the policy engine, and the
+  agent falls back to a stub when the model is unavailable. One thing the full-pipeline test taught me: when
+  a human rejects a protected write and the node has a retry left, the agent asks again, so a reviewer sees
+  the request twice. Honest limit: stubs prove the orchestration, not the quality of real model output.
+
