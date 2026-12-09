@@ -123,14 +123,22 @@ public final class Workspace {
 		return hashOf(files);
 	}
 
-	private static void requireValidPath(String path) {
+	/** True if {@code path} is a safe relative path this workspace would accept. */
+	public static boolean isValidPath(String path) {
 		if (path == null || path.isEmpty() || path.length() > MAX_PATH_LENGTH) {
-			throw new IllegalArgumentException("path must be 1 to " + MAX_PATH_LENGTH + " characters");
+			return false;
 		}
 		for (String segment : path.split("/", -1)) {
 			if (segment.equals(".") || segment.equals("..") || !SEGMENT.matcher(segment).matches()) {
-				throw new IllegalArgumentException("invalid path: " + path);
+				return false;
 			}
+		}
+		return true;
+	}
+
+	private static void requireValidPath(String path) {
+		if (!isValidPath(path)) {
+			throw new IllegalArgumentException("invalid path: " + path);
 		}
 	}
 

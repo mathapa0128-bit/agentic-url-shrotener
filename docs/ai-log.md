@@ -169,3 +169,13 @@ Where AI assistance was used, what I reviewed, and what I changed or rejected.
   The check I ran found a real bug: a blank snapshot label threw, but only after the id counter had
   already moved on, so ids would have skipped a number. Fixed by advancing the counter only after the
   snapshot is built, with a test. Not connected to the executor yet.
+
+- 2026-12-09: Built the policy engine (`PolicyEngine`, five rules, `GuardedWorkspace`). Claude designed
+  and implemented it directly. Decisions I want to be able to explain: deny beats require-approval so a
+  human is never asked to approve a change that also leaks a secret; the engine fails closed when a rule
+  throws and when the decision cannot be audited; decisions never contain the matched secret, only its
+  kind, so the audit export stays safe (there is a test for it); path matching ignores case because the
+  workspace may later be written to Windows; the dependency rule denies a pom it cannot parse rather than
+  guessing. Honest limit: the secret scan is a pattern list and will miss credentials that do not look
+  like the ones it knows. I also added `Workspace.isValidPath` so the safe-path rule and the workspace
+  use one definition. Not yet used by the executor, and approvals still need an API.

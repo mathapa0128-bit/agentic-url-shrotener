@@ -257,14 +257,38 @@ coordinator (see section 9).
 - **Not yet connected:** nothing takes snapshots or rolls back automatically yet. The engine will
   snapshot before a node runs and restore on failure, once the policy engine decides what a write may do.
 
-## 13. Status
+## 13. Policy engine
+
+- **Rules:** each rule looks at one proposed change (a write with content, or a delete) and answers
+  allow, deny, or require approval. Standard set, in order: safe path, allowed locations, no secrets,
+  dependency allowlist for `pom.xml`, protected paths.
+- **Combining:** any deny wins, then any require-approval, otherwise allow. Why deny wins: a protected
+  file with a leaked key must not be approvable by a human who never sees the key.
+- **Fail closed, twice:** a rule that throws counts as a deny, and a decision that cannot be written to
+  the audit log becomes a deny. Why: a policy decision with no audit event is exactly the silent action
+  the design forbids.
+- **Safe to audit:** a decision names the rule and a reason but never the content that triggered it, so a
+  secret found in a write does not end up in the audit export. A test checks this.
+- **`GuardedWorkspace`:** the only way agents change the workspace. It asks the engine first and applies
+  the change only on allow. Approval-required changes are not applied; the caller gets the decision.
+  A workspace limit that stops an allowed change is reported and audited as a deny.
+- **Matching ignores case** and a pattern ending in `/` means a directory, so `POM.xml` is still the
+  protected `pom.xml`.
+- **Limits:** the secret scan is a pattern list (cloud keys, private keys, GitHub tokens, quoted or
+  config-file passwords), so it misses anything that does not look like those. The dependency rule
+  denies a pom it cannot fully parse instead of guessing.
+- **Not yet connected:** approvals have no REST endpoint yet, and the executor does not yet use the
+  guarded workspace or snapshots.
+
+## 14. Status
 
 - Done: workflow model, node state machine, `WorkflowRun` (atomic claiming and skipping), agent
   contract, node executor, the coordinator (parallel dispatch, joins, failure containment, circuit
   breaker, kill switch), and the audit log (event, hash chain, in-memory log, JSON export) wired into
   `WorkflowRun` and the coordinator, with the head hash in the run report.
 - Done (not yet connected): the workspace with snapshots and rollback (section 12).
-- Next: the policy engine, then using it and the workspace from the executor (snapshot before a node
-  runs, roll back on failure) so policy decisions and rollbacks become audit events too.
+- Done (not yet connected): the policy engine and `GuardedWorkspace` (section 13).
+- Next: use them from the executor (snapshot before a node runs, roll back on failure), and add the
+  approval step for changes that require one.
 - Planned: approvals and REST API, metrics, re-plan,
   agents, the three scenarios, and the final documents.
